@@ -1,0 +1,10 @@
+# Optional FastAPI/PostgreSQL backend dependencies.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+python-multipart>=0.0.20,<1
+Pillow>=10,<14
+SQLAlchemy>=2.0,<3
+psycopg[binary]>=3.2,<4
+alembic>=1.14,<2
+pydantic-settings>=2.7,<3
+httpx>=0.28,<1

@@ -1,0 +1,64 @@
+import React from 'react';
+import { Link, Outlet } from 'react-router-dom';
+import { Globe, Home } from 'lucide-react';
+import { AppBottomBar } from '../navigation/AppBottomBar';
+import { useAppTranslation } from '../../i18n/LanguageContext';
+
+export const AppShell: React.FC = () => {
+  const { t, language, setLanguage } = useAppTranslation();
+
+  return (
+    <div className="min-h-screen bg-[#F2F5F7] text-[#455563] flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-[#DCE3E8] bg-[#FFFFFF]/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center min-w-0">
+            <Link
+              to="/app"
+              className="font-display text-sm font-bold tracking-tight text-[#17232D] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087E8B] rounded"
+            >
+              {t.brandName}
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <label htmlFor="header-lang-select" className="sr-only">
+              {t.settings.languageLabel}
+            </label>
+            <div className="inline-flex items-center gap-1.5 rounded border border-[#DCE3E8] bg-[#F2F5F7] px-2 py-1">
+              <Globe className="h-3.5 w-3.5 text-[#647586]" aria-hidden="true" />
+              <select
+                id="header-lang-select"
+                value={language}
+                onChange={(e) =>
+                  setLanguage(e.target.value as 'en' | 'kn' | 'hi')
+                }
+                className="bg-transparent text-xs font-medium text-[#17232D] focus:outline-none"
+              >
+                <option value="en">EN</option>
+                <option value="kn">ಕನ್ನಡ</option>
+                <option value="hi">हिन्दी</option>
+              </select>
+            </div>
+
+            <Link
+              to="/"
+              aria-label={t.nav.homePage}
+              className="inline-flex items-center gap-1.5 rounded border border-[#DCE3E8] bg-[#FFFFFF] px-3 py-1 text-xs font-medium text-[#17232D] hover:border-[#087E8B] hover:text-[#087E8B] transition-colors whitespace-nowrap"
+            >
+              <Home className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.nav.homePage}</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 pb-24">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          <Outlet />
+        </div>
+      </main>
+
+      <AppBottomBar />
+    </div>
+  );
+};

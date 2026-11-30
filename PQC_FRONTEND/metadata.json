@@ -1,0 +1,6 @@
+{
+  "name": "PRODUCT QUALITY CHECK",
+  "description": "Industrial part inspection platform using STEP reference models and physical part imaging.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}

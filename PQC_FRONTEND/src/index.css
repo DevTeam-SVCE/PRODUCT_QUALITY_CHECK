@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F2F5F7;
+  --color-surface: #FFFFFF;
+  --color-surface-secondary: #E9EFF2;
+  --color-teal-primary: #087E8B;
+  --color-teal-hover: #066875;
+  --color-teal-highlight: #35D0BE;
+  --color-heading: #17232D;
+  --color-body: #455563;
+  --color-muted: #647586;
+  --color-border-hairline: #DCE3E8;
+  --color-disabled: #AAB6C0;
+  --color-silver: #B8C2CC;
+  --color-steel: #8495A5;
+
+  --color-status-ok: #16A36A;
+  --color-status-detected: #A4B83D;
+  --color-status-deviates: #DC5454;
+  --color-status-missing: #C44E91;
+  --color-status-not-measured: #8495A5;
+  --color-status-info: #3985D6;
+  --color-warning: #E5A12A;
+}
+
+:root {
+  /* Main interface */
+  --bg: #F2F5F7;
+  --surface: #FFFFFF;
+  --surface-secondary: #E9EFF2;
+
+  /* Brand */
+  --primary: #087E8B;
+  --primary-hover: #066875;
+  --text-primary: #17232D;
+  --text-body: #455563;
+  --text-muted: #647586;
+  --border: #DCE3E8;
+  --disabled: #AAB6C0;
+
+  /* Industrial graphics */
+  --metallic: #B8C2CC;
+  --steel-grey: #8495A5;
+  --teal-highlight: #35D0BE;
+  --soft-blue-grey: #71899B;
+
+  /* Inspection statuses */
+  --status-ok: #16A36A;
+  --status-detected: #A4B83D;
+  --status-deviates: #DC5454;
+  --status-missing: #C44E91;
+  --status-not-measured: #8495A5;
+
+  /* Feedback */
+  --warning: #E5A12A;
+  --info: #3985D6;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #F2F5F7;
+    color: #455563;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    color: #17232D;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Subtle CAD blueprint grid background for technical viewport panels */
+.bg-cad-grid {
+  background-image:
+    linear-gradient(to right, rgba(132, 149, 165, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(132, 149, 165, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@keyframes cadSweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.45;
+  }
+  88% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(420px);
+    opacity: 0;
+  }
+}
+
+.cad-sweep-line {
+  animation: cadSweep 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cad-sweep-line {
+    animation: none;
+    display: none;
+  }
+}
+
+@media print {
+  header,
+  nav[aria-label="Workspace Navigation"],
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+  main {
+    padding-bottom: 0 !important;
+  }
+}

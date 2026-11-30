@@ -1,0 +1,3 @@
+# Optional native CAD backend for STEP-to-DXF conversion.
+# Verified against the project's Python 3.14.6 Windows environment.
+cadquery-ocp==8.0.1.1.0

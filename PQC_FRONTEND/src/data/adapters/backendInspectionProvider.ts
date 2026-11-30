@@ -1,0 +1,316 @@
+﻿import type {
+  ApiResult,
+  InspectionAnnotatedImage,
+  InspectionFeatureResult,
+  InspectionHistoryRecord,
+  InspectionJob,
+  InspectionResult,
+  PartImageFile,
+  StepReferenceFile,
+} from '../../types/inspection';
+import {
+  createDemoHistoryRecords,
+  createDemoInspectionResult,
+} from '../../mocks/demoInspectionData';
+import { validateStepFile } from '../../utils/inspectionValidation';
+import type { InspectionDataProvider } from '../providers/inspectionProvider';
+
+const API_BASE_URL = (
+  import.meta.env.VITE_INSPECTION_API_BASE_URL || 'http://127.0.0.1:8000'
+).replace(/\/+$/, '');
+
+const ACTIVE_STEP_STORAGE_KEY = 'pqc_active_step_reference_v1';
+
+let cachedStepFile: File | null = null;
+
+function mapBackendStatusToVerdict(
+  resultStatus?: string | null,
+): InspectionResult['verdict'] {
+  if (!resultStatus) return undefined;
+  const upper = resultStatus.toUpperCase();
+  if (upper === 'PASS' || upper === 'OK' || upper === 'PERFECT') return 'PERFECT';
+  if (upper === 'FAIL' || upper === 'MISMATCH' || upper === 'REJECT')
+    return 'MISMATCH';
+  return 'NOT CONFIRMED';
+}
+
+function mapMeasurementToFeature(
+  m: Record<string, any>,
+  idx: number,
+): InspectionFeatureResult {
+  const nominal = m.nominal ?? {};
+  const measured = m.measured ?? {};
+  const nominalMm = typeof nominal.d === 'number' ? nominal.d : null;
+  const measuredMm = typeof measured.size === 'number' ? measured.size : null;
+  const deviationMm =
+    typeof m.diameter_dev_mm === 'number'
+      ? m.diameter_dev_mm
+      : typeof m.position_dev_mm === 'number'
+        ? m.position_dev_mm
+        : nominalMm !== null && measuredMm !== null
+          ? Number((measuredMm - nominalMm).toFixed(3))
+          : null;
+
+  return {
+    id: String(m.feature_id ?? m.id ?? FEAT-),
+    markerId: String(m.feature_id ?? m.id ?? ${idx + 1}),
+    name: String(m.feature_id ?? m.id ?? Feature ),
+    featureType: String(m.kind ?? m.shape ?? 'hole'),
+    status: String(m.status ?? 'UNKNOWN'),
+    nominalMm,
+    measuredMm,
+    deviationMm,
+    notes: m.note ?? undefined,
+  };
+}
+
+export class BackendInspectionProvider implements InspectionDataProvider {
+  getStoredStepReference(): StepReferenceFile | null {
+    try {
+      const raw = window.localStorage.getItem(ACTIVE_STEP_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as StepReferenceFile | null;
+      if (parsed && typeof parsed.fileName === 'string' && parsed.fileName.length > 0) {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  saveStoredStepReference(stepRef: StepReferenceFile): void {
+    try {
+      window.localStorage.setItem(ACTIVE_STEP_STORAGE_KEY, JSON.stringify(stepRef));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  clearStoredStepReference(): void {
+    cachedStepFile = null;
+    try {
+      window.localStorage.removeItem(ACTIVE_STEP_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  async uploadStepModel(
+    file: File,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<StepReferenceFile>> {
+    const check = validateStepFile(file);
+    if (!check.valid) {
+      return {
+        ok: false,
+        errorCode:
+          check.reasonCode === 'FILE_TOO_LARGE'
+            ? 'FILE_TOO_LARGE'
+            : 'INVALID_FORMAT',
+        errorMessage: check.reasonCode,
+      };
+    }
+
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        errorCode: 'UPLOAD_CANCELLED',
+        errorMessage: 'Upload cancelled by user',
+      };
+    }
+
+    cachedStepFile = file;
+    const ext = check.extension === '.stp' ? '.stp' : '.step';
+    const stepData: StepReferenceFile = {
+      id: step-,
+      fileName: file.name,
+      fileSizeBytes: file.size,
+      extension: ext,
+      uploadedAt: new Date().toISOString(),
+      uploadMode: 'backend',
+      partLabel: file.name.replace(/\.(step|stp)$/i, ''),
+    };
+    this.saveStoredStepReference(stepData);
+    return { ok: true, data: stepData };
+  }
+
+  async submitInspectionJob(
+    stepRef: StepReferenceFile,
+    partImage: PartImageFile,
+  ): Promise<ApiResult<InspectionJob>> {
+    try {
+      let imageBlob: Blob;
+      if (partImage.rawFile) {
+        imageBlob = partImage.rawFile;
+      } else {
+        const fetched = await fetch(partImage.previewUrl);
+        imageBlob = await fetched.blob();
+      }
+
+      const formData = new FormData();
+      formData.append('image', imageBlob, partImage.fileName);
+
+      if (cachedStepFile) {
+        formData.append('drawing', cachedStepFile, cachedStepFile.name);
+        formData.append('options', JSON.stringify({ profile: 'drawing' }));
+      } else {
+        formData.append('options', JSON.stringify({ profile: 'auto' }));
+      }
+
+      const response = await fetch(${API_BASE_URL}/api/v1/inspections, {
+        method: 'POST',
+        body: formData,
+      });
+
+      const payload = await response.json();
+      if (!response.ok) {
+        return {
+          ok: false,
+          errorCode: 'UPLOAD_FAILED',
+          errorMessage:
+            payload?.message || Backend returned HTTP ,
+        };
+      }
+
+      const files: Array<Record<string, any>> = Array.isArray(payload.files)
+        ? payload.files
+        : [];
+      const annotatedImages: InspectionAnnotatedImage[] = [];
+
+      const annotatedMeta = files.find((f) => f.kind === 'ANNOTATED_IMAGE');
+      if (annotatedMeta?.content_url) {
+        annotatedImages.push({
+          label: 'Annotated Inspection Overlay',
+          imageUrl: ${API_BASE_URL},
+          kind: 'annotated',
+        });
+      }
+
+      const sourceMeta = files.find((f) => f.kind === 'SOURCE_IMAGE');
+      if (sourceMeta?.content_url) {
+        annotatedImages.push({
+          label: 'Captured Part Image',
+          imageUrl: ${API_BASE_URL},
+          kind: 'original',
+        });
+      }
+
+      const rawMeasurements: Array<Record<string, any>> = Array.isArray(
+        payload.measurements,
+      )
+        ? payload.measurements
+        : [];
+
+      const features = rawMeasurements.map(mapMeasurementToFeature);
+
+      const result: InspectionResult = {
+        inspectionId: String(payload.inspection_id),
+        jobId: String(payload.inspection_id),
+        partName: stepRef.partLabel || stepRef.fileName,
+        stepReference: stepRef,
+        partImage,
+        verdict: mapBackendStatusToVerdict(payload.result_status),
+        isDemoData: false,
+        inspectedAt: payload.completed_at || new Date().toISOString(),
+        features,
+        annotatedImages,
+      };
+
+      return {
+        ok: true,
+        data: {
+          jobId: String(payload.inspection_id),
+          state: 'completed',
+          stepReference: stepRef,
+          partImage,
+          createdAt: payload.created_at || new Date().toISOString(),
+          progressPercent: 100,
+          message: 'Inspection completed by PartVision backend.',
+          result,
+        },
+      };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        errorCode: 'UNKNOWN_ERROR',
+        errorMessage:
+          err instanceof Error
+            ? err.message
+            : 'Could not reach PartVision backend at ' + API_BASE_URL,
+      };
+    }
+  }
+
+  async getDemoInspectionResult(
+    stepRef: StepReferenceFile,
+    partImage?: PartImageFile,
+  ): Promise<ApiResult<InspectionResult>> {
+    return {
+      ok: true,
+      isMockResponse: true,
+      data: createDemoInspectionResult(stepRef, partImage),
+    };
+  }
+
+  async listHistoryRecords(): Promise<ApiResult<InspectionHistoryRecord[]>> {
+    try {
+      const response = await fetch(${API_BASE_URL}/api/v1/inspections?limit=50);
+      if (!response.ok) {
+        return { ok: true, data: [] };
+      }
+      const data = await response.json();
+      const items: Array<Record<string, any>> = Array.isArray(data.inspections)
+        ? data.inspections
+        : [];
+
+      const records: InspectionHistoryRecord[] = items.map((item) => {
+        const verdict = mapBackendStatusToVerdict(item.result_status);
+        const stepRef: StepReferenceFile = {
+          id: step-,
+          fileName: ${item.profile || 'part'}_reference.step,
+          fileSizeBytes: 0,
+          extension: '.step',
+          uploadedAt: item.created_at,
+          uploadMode: 'backend',
+        };
+        return {
+          inspectionId: String(item.inspection_id),
+          partName: Inspection ,
+          stepFileName: stepRef.fileName,
+          inspectedAt: item.completed_at || item.created_at,
+          verdict,
+          featureCount: Number(item.summary?.total_features ?? 0),
+          isDemoData: false,
+          result: {
+            inspectionId: String(item.inspection_id),
+            jobId: String(item.inspection_id),
+            partName: Inspection ,
+            stepReference: stepRef,
+            verdict,
+            isDemoData: false,
+            inspectedAt: item.completed_at || item.created_at,
+            features: [],
+            annotatedImages: [],
+          },
+        };
+      });
+
+      return { ok: true, data: records };
+    } catch {
+      return { ok: true, data: [] };
+    }
+  }
+
+  async loadDemoHistoryRecords(): Promise<ApiResult<InspectionHistoryRecord[]>> {
+    return {
+      ok: true,
+      isMockResponse: true,
+      data: createDemoHistoryRecords(),
+    };
+  }
+
+  async clearHistoryRecords(): Promise<ApiResult<void>> {
+    return { ok: true };
+  }
+}

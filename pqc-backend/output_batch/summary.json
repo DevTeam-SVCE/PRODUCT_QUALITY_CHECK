@@ -1,0 +1,194 @@
+[
+ {
+  "photo": ".\\photo1.jpeg",
+  "drawing": "dxf_files\\circular_top.dxf",
+  "score": 0.948,
+  "score_parts": {
+   "outline_overlap": 0.9956503567945761,
+   "hole_agreement": 0.9462331554529587,
+   "hole_coverage": 0.85,
+   "detected": 0.9545454545454546,
+   "photo_holes_on_part": 16,
+   "explained_by_drawing": 16
+  },
+  "margin_to_next": 0.197,
+  "detected": {
+   "found": 21,
+   "checked": 22
+  },
+  "status_counts": {
+   "DETECTED": 8,
+   "OK": 13,
+   "MISSING": 1,
+   "NOT MEASURED": 1
+  },
+  "image": "output_batch\\photo1.png"
+ },
+ {
+  "photo": ".\\photo2.jpeg",
+  "drawing": "dxf_files\\circular_rear.dxf",
+  "score": 0.876,
+  "score_parts": {
+   "outline_overlap": 0.991229952120562,
+   "hole_agreement": 0.7855848571058753,
+   "hole_coverage": 0.8,
+   "detected": 0.8333333333333334,
+   "photo_holes_on_part": 3,
+   "explained_by_drawing": 3
+  },
+  "margin_to_next": 0.304,
+  "detected": {
+   "found": 5,
+   "checked": 6
+  },
+  "status_counts": {
+   "DETECTED": 4,
+   "OK": 1,
+   "MISSING": 1,
+   "NOT MEASURED": 5
+  },
+  "image": "output_batch\\photo2.png"
+ },
+ {
+  "photo": ".\\photo3.jpeg",
+  "drawing": "dxf_files\\box_front.dxf",
+  "score": 0.836,
+  "score_parts": {
+   "outline_overlap": 0.9191087016839904,
+   "hole_agreement": 0.7262146752092407,
+   "hole_coverage": 0.75,
+   "detected": 1.0,
+   "photo_holes_on_part": 2,
+   "explained_by_drawing": 2
+  },
+  "margin_to_next": 0.188,
+  "detected": {
+   "found": 5,
+   "checked": 5
+  },
+  "status_counts": {
+   "DETECTED": 5,
+   "NOT MEASURED": 5
+  },
+  "image": "output_batch\\photo3.png"
+ },
+ {
+  "photo": ".\\photo4.jpeg",
+  "drawing": "dxf_files\\circular_top.dxf",
+  "score": 0.937,
+  "score_parts": {
+   "outline_overlap": 0.9947821065440221,
+   "hole_agreement": 0.9462486865860592,
+   "hole_coverage": 0.8,
+   "detected": 0.9545454545454546,
+   "photo_holes_on_part": 15,
+   "explained_by_drawing": 15
+  },
+  "margin_to_next": 0.196,
+  "detected": {
+   "found": 21,
+   "checked": 22
+  },
+  "status_counts": {
+   "DETECTED": 8,
+   "OK": 13,
+   "MISSING": 1,
+   "NOT MEASURED": 1
+  },
+  "image": "output_batch\\photo4.png"
+ },
+ {
+  "photo": ".\\photo5.jpeg",
+  "drawing": "dxf_files\\box_rear.dxf",
+  "score": 0.992,
+  "score_parts": {
+   "outline_overlap": 0.9806174485283227,
+   "hole_agreement": 0.0,
+   "hole_coverage": 1.0,
+   "detected": 1.0,
+   "photo_holes_on_part": 0,
+   "explained_by_drawing": 0
+  },
+  "margin_to_next": 0.421,
+  "detected": {
+   "found": 2,
+   "checked": 2
+  },
+  "status_counts": {
+   "OK": 1,
+   "DETECTED": 1
+  },
+  "image": "output_batch\\photo5.png"
+ },
+ {
+  "photo": ".\\photo6.jpeg",
+  "drawing": "dxf_files\\circular_rear.dxf",
+  "score": 0.978,
+  "score_parts": {
+   "outline_overlap": 0.9894232574082084,
+   "hole_agreement": 0.9408699164354875,
+   "hole_coverage": 1.0,
+   "detected": 1.0,
+   "photo_holes_on_part": 4,
+   "explained_by_drawing": 4
+  },
+  "margin_to_next": 0.399,
+  "detected": {
+   "found": 6,
+   "checked": 6
+  },
+  "status_counts": {
+   "DETECTED": 6,
+   "NOT MEASURED": 5
+  },
+  "image": "output_batch\\photo6.png"
+ },
+ {
+  "photo": ".\\photo7.png",
+  "drawing": "dxf_files\\circular_top.dxf",
+  "score": 0.967,
+  "score_parts": {
+   "outline_overlap": 0.9947709511927996,
+   "hole_agreement": 0.9308283388489846,
+   "hole_coverage": 0.95,
+   "detected": 1.0,
+   "photo_holes_on_part": 18,
+   "explained_by_drawing": 18
+  },
+  "margin_to_next": 0.19,
+  "detected": {
+   "found": 22,
+   "checked": 22
+  },
+  "status_counts": {
+   "DETECTED": 8,
+   "OK": 14,
+   "NOT MEASURED": 1
+  },
+  "image": "output_batch\\photo7.png"
+ },
+ {
+  "photo": ".\\photo8.png",
+  "drawing": "dxf_files\\circular_top.dxf",
+  "score": 0.948,
+  "score_parts": {
+   "outline_overlap": 0.9899172503166324,
+   "hole_agreement": 0.9054741817323613,
+   "hole_coverage": 0.9,
+   "detected": 1.0,
+   "photo_holes_on_part": 18,
+   "explained_by_drawing": 17
+  },
+  "margin_to_next": 0.234,
+  "detected": {
+   "found": 22,
+   "checked": 22
+  },
+  "status_counts": {
+   "DETECTED": 6,
+   "OK": 16,
+   "NOT MEASURED": 1
+  },
+  "image": "output_batch\\photo8.png"
+ }
+]

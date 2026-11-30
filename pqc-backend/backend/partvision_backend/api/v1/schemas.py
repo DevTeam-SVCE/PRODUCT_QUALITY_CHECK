@@ -1,0 +1,204 @@
+"""Typed request and response schemas for the version 1 inspection API."""
+import math
+import re
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, AliasChoices, BaseModel, ConfigDict, Field, field_validator
+
+
+InspectionStatus = Literal["PROCESSING", "COMPLETED", "FAILED"]
+
+
+class InspectionOptions(BaseModel):
+    """Subset of PartVision analysis options intended for the future HTTP API."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    profile: Literal["auto", "inspect", "drawing"] = "auto"
+    shape: Literal["auto", "round", "other"] = "auto"
+    known_mm: list[str] = Field(default_factory=list, max_length=50)
+    bore_mm: float | None = Field(default=None, gt=0, le=100_000)
+    pockets: str = Field(default="", max_length=2000)
+    hole_polarity: Literal["dark", "bright"] = "dark"
+    segmentation: Literal["auto", "edges", "otsu"] | None = None
+    tol: float | None = Field(default=None, ge=0, le=1_000)
+    pos_tol: float | None = Field(default=None, ge=0, le=1_000)
+    detect_pos_tol: float | None = Field(default=None, ge=0, le=1_000)
+    detect_size_tol: float | None = Field(default=None, ge=0, le=1_000)
+    mm_per_px: float | None = Field(default=None, gt=0, le=1_000)
+    ignore_calib: bool = False
+    calib_fixed_scale: bool = False
+    mirror: Literal["auto", "no", "yes"] = "auto"
+
+    @field_validator("known_mm")
+    @classmethod
+    def validate_known_dimensions(cls, values):
+        for value in values:
+            if not isinstance(value, str) or "=" not in value:
+                raise ValueError("each known_mm item must use FEATURE=MM format")
+            feature, dimension = value.split("=", 1)
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", feature.strip()):
+                raise ValueError("known_mm feature names must be simple identifiers")
+            try:
+                parsed_dimension = float(dimension)
+            except ValueError as exc:
+                raise ValueError("known_mm dimensions must be numeric") from exc
+            if not math.isfinite(parsed_dimension) or not 0 < parsed_dimension <= 100_000:
+                raise ValueError("known_mm dimensions must be finite and between 0 and 100000 mm")
+            if len(value) > 100:
+                raise ValueError("known_mm items must be at most 100 characters")
+        return values
+
+    @field_validator("pockets")
+    @classmethod
+    def validate_pocket_estimates(cls, value):
+        if not value:
+            return value
+        for pocket in value.split(";"):
+            coordinates = pocket.split(",")
+            if len(coordinates) != 3:
+                raise ValueError("pockets must use x,y,r;... format")
+            try:
+                x, y, radius = (float(coordinate) for coordinate in coordinates)
+            except ValueError as exc:
+                raise ValueError("pocket coordinates must be numeric") from exc
+            if not all(math.isfinite(number) and abs(number) <= 40_000_000 for number in (x, y)) or \
+                    not math.isfinite(radius) or not 0 < radius <= 40_000_000:
+                raise ValueError("pocket coordinates must be finite and radius must be positive and bounded")
+        return value
+
+
+class InspectionSubmissionResponse(BaseModel):
+    inspection_id: UUID
+    status: Literal["COMPLETED"]
+    profile: str | None = None
+    result_status: str | None = None
+    summary: dict[str, Any]
+    report: dict[str, Any] | None = None
+    measurements: list[dict[str, Any]]
+    total_measurements: int = Field(ge=0)
+    measurements_truncated: bool = False
+    files: list["InspectionFileMetadata"]
+    status_url: str = Field(min_length=1)
+    report_url: str = Field(min_length=1)
+    measurements_url: str = Field(min_length=1)
+    files_url: str = Field(min_length=1)
+    created_at: AwareDatetime
+    started_at: AwareDatetime
+    completed_at: AwareDatetime
+
+
+class InspectionStatusResponse(BaseModel):
+    inspection_id: UUID
+    status: InspectionStatus
+    result_status: str | None = None
+    profile: str | None = None
+    summary: dict[str, Any] | None = None
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None = None
+    completed_at: AwareDatetime | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+class InspectionHistoryItem(BaseModel):
+    inspection_id: UUID
+    status: InspectionStatus
+    result_status: str | None = None
+    profile: str | None = None
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None = None
+    completed_at: AwareDatetime | None = None
+    summary: dict[str, Any] | None = None
+
+
+class InspectionHistoryResponse(BaseModel):
+    inspections: list[InspectionHistoryItem]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0)
+
+
+class InspectionReportResponse(BaseModel):
+    inspection_id: UUID
+    # Keep report fields engine-defined rather than guessing their shape.
+    report: dict[str, Any]
+
+
+class InspectionFileMetadata(BaseModel):
+    file_id: UUID
+    kind: Literal[
+        "SOURCE_IMAGE",
+        "SOURCE_DRAWING",
+        "ANNOTATED_IMAGE",
+        "REPORT_JSON",
+        "MEASUREMENTS_CSV",
+        "DEBUG_IMAGE",
+    ]
+    original_filename: str | None = None
+    media_type: str | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+    created_at: AwareDatetime
+    content_url: str | None = None
+
+
+class InspectionFilesResponse(BaseModel):
+    files: list[InspectionFileMetadata]
+
+
+class FeatureNominal(BaseModel):
+    x: float | None = None
+    y: float | None = None
+    d: float | None = None
+
+
+class FeatureMeasured(BaseModel):
+    x: float | None = None
+    y: float | None = None
+    size: float | None = None
+
+
+class FeatureMeasurement(BaseModel):
+    """Fields currently emitted by drawing_check feature results; no global verdict is implied."""
+
+    feature_id: str = Field(
+        min_length=1,
+        max_length=64,
+        validation_alias=AliasChoices("feature_id", "id"),
+    )
+    kind: str | None = None
+    status: str = Field(min_length=1, max_length=32)
+    dimension_check: str | None = None
+    detected: bool | None = None
+    nominal: FeatureNominal | None = None
+    measured: FeatureMeasured | None = None
+    position_dev_mm: float | None = None
+    diameter_dev_mm: float | None = None
+    rms_mm: float | None = None
+    max_excess_mm: float | None = None
+    max_shortfall_mm: float | None = None
+    fraction_out: float | None = Field(default=None, ge=0, le=1)
+    edge_found: float | None = Field(default=None, ge=0, le=1)
+    shape: str | None = None
+    note: str | None = None
+
+
+class InspectionMeasurementsResponse(BaseModel):
+    inspection_id: UUID
+    measurements: list[FeatureMeasurement]
+    total: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    offset: int = Field(ge=0)
+
+
+class ErrorDetail(BaseModel):
+    location: list[str | int] | None = None
+    error_code: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    error_code: str
+    message: str
+    details: list[ErrorDetail] | None = None
