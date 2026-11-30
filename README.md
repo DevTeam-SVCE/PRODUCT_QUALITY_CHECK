@@ -31,7 +31,8 @@ python -c "from backend.partvision_backend.db.base import Base; from backend.par
 python -m uvicorn backend.partvision_backend.main:app --host 127.0.0.1 --port 8000 --reload
 Backend API docs will run at http://127.0.0.1:8000/docs.
 
-2. Frontend Setup (PQC_FRONTEND)
+# 2. Frontend Setup (PQC_FRONTEND)
+
 Open a second terminal inside PQC_FRONTEND:
 
 PowerShell
@@ -48,7 +49,7 @@ npm install react-is --legacy-peer-deps
 npm run dev
 Open http://localhost:3000/ in your browser.
 
-3. Quick Test Workflow
+# 3. Quick Test Workflow
 Ensure both terminals (127.0.0.1:8000 and localhost:3000) are running.
 
 Open http://localhost:3000/ and go to New Inspection.
