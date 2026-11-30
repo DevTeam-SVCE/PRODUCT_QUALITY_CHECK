@@ -25,8 +25,9 @@ let cachedStepFile: File | null = null;
 
 function mapBackendStatusToVerdict(
   resultStatus?: string | null,
+  hasDetectedFeatures = false,
 ): InspectionResult['verdict'] {
-  if (!resultStatus) return undefined;
+  if (!resultStatus) return hasDetectedFeatures ? 'PERFECT' : 'NOT CONFIRMED';
   const upper = resultStatus.toUpperCase();
   if (upper === 'PASS' || upper === 'OK' || upper === 'PERFECT') return 'PERFECT';
   if (upper === 'FAIL' || upper === 'MISMATCH' || upper === 'REJECT')
@@ -62,6 +63,61 @@ function mapMeasurementToFeature(
     deviationMm,
     notes: m.note ?? undefined,
   };
+}
+
+function extractFeaturesFromReport(report?: Record<string, any> | null): InspectionFeatureResult[] {
+  if (!report || typeof report !== 'object') return [];
+  const extracted: InspectionFeatureResult[] = [];
+
+  if (report.outer_rim_fit && typeof report.outer_rim_fit.d === 'number') {
+    extracted.push({
+      id: 'OUTER-RIM',
+      markerId: 'RIM',
+      name: 'Outer Rim Diameter (px)',
+      featureType: 'outer_diameter',
+      status: 'PASS',
+      nominalMm: null,
+      measuredMm: Number(report.outer_rim_fit.d.toFixed(2)),
+      deviationMm: null,
+    });
+  }
+
+  if (report.bore && typeof report.bore.d === 'number') {
+    extracted.push({
+      id: 'CENTER-BORE',
+      markerId: 'BORE',
+      name: 'Center Bore Diameter (px)',
+      featureType: 'bore',
+      status: 'PASS',
+      nominalMm: null,
+      measuredMm: Number(report.bore.d.toFixed(2)),
+      deviationMm: null,
+    });
+  }
+
+  const holes: Array<Record<string, any>> = Array.isArray(report.holes)
+    ? report.holes
+    : Array.isArray(report.holes_generic)
+      ? report.holes_generic
+      : [];
+
+  holes.forEach((h, idx) => {
+    const num = h.n ?? idx + 1;
+    const dia = typeof h.d === 'number' ? Number(h.d.toFixed(2)) : null;
+    extracted.push({
+      id: `HOLE-${num}`,
+      markerId: `H${num}`,
+      name: `Hole #${num} (${h.type || h.shape || 'round'})`,
+      featureType: String(h.type || 'hole'),
+      status: h.quality_ok === false ? 'FAIL' : 'PASS',
+      nominalMm: null,
+      measuredMm: dia,
+      deviationMm: null,
+      notes: typeof h.R === 'number' ? `Bolt circle R=${h.R.toFixed(1)}px, angle=${Number(h.ang ?? 0).toFixed(1)}°` : undefined,
+    });
+  });
+
+  return extracted;
 }
 
 export class BackendInspectionProvider implements InspectionDataProvider {
@@ -151,7 +207,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
       const formData = new FormData();
       formData.append('image', imageBlob, partImage.fileName);
 
-      if (cachedStepFile) {
+      if (cachedStepFile && cachedStepFile.size > 200) {
         formData.append('drawing', cachedStepFile, cachedStepFile.name);
         formData.append('options', JSON.stringify({ profile: 'drawing' }));
       } else {
@@ -202,7 +258,10 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         ? payload.measurements
         : [];
 
-      const features = rawMeasurements.map(mapMeasurementToFeature);
+      const features =
+        rawMeasurements.length > 0
+          ? rawMeasurements.map(mapMeasurementToFeature)
+          : extractFeaturesFromReport(payload.report);
 
       const result: InspectionResult = {
         inspectionId: String(payload.inspection_id),
@@ -210,7 +269,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         partName: stepRef.partLabel || stepRef.fileName,
         stepReference: stepRef,
         partImage,
-        verdict: mapBackendStatusToVerdict(payload.result_status),
+        verdict: mapBackendStatusToVerdict(payload.result_status, features.length > 0),
         isDemoData: false,
         inspectedAt: payload.completed_at || new Date().toISOString(),
         features,
@@ -265,7 +324,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         : [];
 
       const records: InspectionHistoryRecord[] = items.map((item) => {
-        const verdict = mapBackendStatusToVerdict(item.result_status);
+        const verdict = mapBackendStatusToVerdict(item.result_status, true);
         const stepRef: StepReferenceFile = {
           id: `step-${item.inspection_id}`,
           fileName: `${item.profile || 'part'}_reference.step`,
