@@ -1,3 +1,4 @@
+﻿import { BackendInspectionProvider } from '../adapters/backendInspectionProvider';
 import type {
   ApiResult,
   InspectionHistoryRecord,
@@ -239,4 +240,5 @@ class MockInspectionProvider implements InspectionDataProvider {
 }
 
 export const inspectionProvider: InspectionDataProvider =
-  new MockInspectionProvider();
+  new BackendInspectionProvider();
+

@@ -52,9 +52,9 @@ function mapMeasurementToFeature(
           : null;
 
   return {
-    id: String(m.feature_id ?? m.id ?? FEAT-),
-    markerId: String(m.feature_id ?? m.id ?? ${idx + 1}),
-    name: String(m.feature_id ?? m.id ?? Feature ),
+    id: String(m.feature_id ?? m.id ?? `FEAT-${idx + 1}`),
+    markerId: String(m.feature_id ?? m.id ?? `${idx + 1}`),
+    name: String(m.feature_id ?? m.id ?? `Feature ${idx + 1}`),
     featureType: String(m.kind ?? m.shape ?? 'hole'),
     status: String(m.status ?? 'UNKNOWN'),
     nominalMm,
@@ -123,7 +123,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
     cachedStepFile = file;
     const ext = check.extension === '.stp' ? '.stp' : '.step';
     const stepData: StepReferenceFile = {
-      id: step-,
+      id: `step-${Date.now()}`,
       fileName: file.name,
       fileSizeBytes: file.size,
       extension: ext,
@@ -158,7 +158,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         formData.append('options', JSON.stringify({ profile: 'auto' }));
       }
 
-      const response = await fetch(${API_BASE_URL}/api/v1/inspections, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/inspections`, {
         method: 'POST',
         body: formData,
       });
@@ -169,7 +169,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
           ok: false,
           errorCode: 'UPLOAD_FAILED',
           errorMessage:
-            payload?.message || Backend returned HTTP ,
+            payload?.message || `Backend returned HTTP ${response.status}`,
         };
       }
 
@@ -182,7 +182,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
       if (annotatedMeta?.content_url) {
         annotatedImages.push({
           label: 'Annotated Inspection Overlay',
-          imageUrl: ${API_BASE_URL},
+          imageUrl: `${API_BASE_URL}${annotatedMeta.content_url}`,
           kind: 'annotated',
         });
       }
@@ -191,7 +191,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
       if (sourceMeta?.content_url) {
         annotatedImages.push({
           label: 'Captured Part Image',
-          imageUrl: ${API_BASE_URL},
+          imageUrl: `${API_BASE_URL}${sourceMeta.content_url}`,
           kind: 'original',
         });
       }
@@ -255,7 +255,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
 
   async listHistoryRecords(): Promise<ApiResult<InspectionHistoryRecord[]>> {
     try {
-      const response = await fetch(${API_BASE_URL}/api/v1/inspections?limit=50);
+      const response = await fetch(`${API_BASE_URL}/api/v1/inspections?limit=50`);
       if (!response.ok) {
         return { ok: true, data: [] };
       }
@@ -267,8 +267,8 @@ export class BackendInspectionProvider implements InspectionDataProvider {
       const records: InspectionHistoryRecord[] = items.map((item) => {
         const verdict = mapBackendStatusToVerdict(item.result_status);
         const stepRef: StepReferenceFile = {
-          id: step-,
-          fileName: ${item.profile || 'part'}_reference.step,
+          id: `step-${item.inspection_id}`,
+          fileName: `${item.profile || 'part'}_reference.step`,
           fileSizeBytes: 0,
           extension: '.step',
           uploadedAt: item.created_at,
@@ -276,7 +276,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         };
         return {
           inspectionId: String(item.inspection_id),
-          partName: Inspection ,
+          partName: `Inspection ${item.inspection_id}`,
           stepFileName: stepRef.fileName,
           inspectedAt: item.completed_at || item.created_at,
           verdict,
@@ -285,7 +285,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
           result: {
             inspectionId: String(item.inspection_id),
             jobId: String(item.inspection_id),
-            partName: Inspection ,
+            partName: `Inspection ${item.inspection_id}`,
             stepReference: stepRef,
             verdict,
             isDemoData: false,
