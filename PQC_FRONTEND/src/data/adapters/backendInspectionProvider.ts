@@ -65,7 +65,9 @@ function mapMeasurementToFeature(
   };
 }
 
-function extractFeaturesFromReport(report?: Record<string, any> | null): InspectionFeatureResult[] {
+function extractFeaturesFromReport(
+  report?: Record<string, any> | null,
+): InspectionFeatureResult[] {
   if (!report || typeof report !== 'object') return [];
   const extracted: InspectionFeatureResult[] = [];
 
@@ -75,7 +77,7 @@ function extractFeaturesFromReport(report?: Record<string, any> | null): Inspect
       markerId: 'RIM',
       name: 'Outer Rim Diameter (px)',
       featureType: 'outer_diameter',
-      status: 'PASS',
+      status: 'OK',
       nominalMm: null,
       measuredMm: Number(report.outer_rim_fit.d.toFixed(2)),
       deviationMm: null,
@@ -88,7 +90,7 @@ function extractFeaturesFromReport(report?: Record<string, any> | null): Inspect
       markerId: 'BORE',
       name: 'Center Bore Diameter (px)',
       featureType: 'bore',
-      status: 'PASS',
+      status: 'OK',
       nominalMm: null,
       measuredMm: Number(report.bore.d.toFixed(2)),
       deviationMm: null,
@@ -109,15 +111,71 @@ function extractFeaturesFromReport(report?: Record<string, any> | null): Inspect
       markerId: `H${num}`,
       name: `Hole #${num} (${h.type || h.shape || 'round'})`,
       featureType: String(h.type || 'hole'),
-      status: h.quality_ok === false ? 'FAIL' : 'PASS',
+      status: h.quality_ok === false ? 'DEVIATES' : 'DETECTED',
       nominalMm: null,
       measuredMm: dia,
       deviationMm: null,
-      notes: typeof h.R === 'number' ? `Bolt circle R=${h.R.toFixed(1)}px, angle=${Number(h.ang ?? 0).toFixed(1)}°` : undefined,
+      notes:
+        typeof h.R === 'number'
+          ? `Bolt circle R=${h.R.toFixed(1)}px, angle=${Number(h.ang ?? 0).toFixed(1)}°`
+          : undefined,
     });
   });
 
   return extracted;
+}
+
+function parseInspectionPayload(
+  payload: Record<string, any>,
+  stepRef: StepReferenceFile,
+  partImage?: PartImageFile,
+): InspectionResult {
+  const files: Array<Record<string, any>> = Array.isArray(payload.files)
+    ? payload.files
+    : [];
+  const annotatedImages: InspectionAnnotatedImage[] = [];
+
+  const annotatedMeta = files.find((f) => f.kind === 'ANNOTATED_IMAGE');
+  if (annotatedMeta?.content_url) {
+    annotatedImages.push({
+      label: 'Annotated Inspection Overlay',
+      imageUrl: `${API_BASE_URL}${annotatedMeta.content_url}`,
+      kind: 'annotated',
+    });
+  }
+
+  const sourceMeta = files.find((f) => f.kind === 'SOURCE_IMAGE');
+  if (sourceMeta?.content_url) {
+    annotatedImages.push({
+      label: 'Captured Part Image',
+      imageUrl: `${API_BASE_URL}${sourceMeta.content_url}`,
+      kind: 'original',
+    });
+  }
+
+  const rawMeasurements: Array<Record<string, any>> = Array.isArray(
+    payload.measurements,
+  )
+    ? payload.measurements
+    : [];
+
+  const features =
+    rawMeasurements.length > 0
+      ? rawMeasurements.map(mapMeasurementToFeature)
+      : extractFeaturesFromReport(payload.report);
+
+  return {
+    inspectionId: String(payload.inspection_id),
+    jobId: String(payload.inspection_id),
+    partName: stepRef.partLabel || stepRef.fileName,
+    stepReference: stepRef,
+    partImage,
+    verdict: mapBackendStatusToVerdict(payload.result_status, features.length > 0),
+    isDemoData: false,
+    inspectedAt: payload.completed_at || payload.created_at || new Date().toISOString(),
+    features,
+    annotatedImages,
+  };
 }
 
 export class BackendInspectionProvider implements InspectionDataProvider {
@@ -229,52 +287,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         };
       }
 
-      const files: Array<Record<string, any>> = Array.isArray(payload.files)
-        ? payload.files
-        : [];
-      const annotatedImages: InspectionAnnotatedImage[] = [];
-
-      const annotatedMeta = files.find((f) => f.kind === 'ANNOTATED_IMAGE');
-      if (annotatedMeta?.content_url) {
-        annotatedImages.push({
-          label: 'Annotated Inspection Overlay',
-          imageUrl: `${API_BASE_URL}${annotatedMeta.content_url}`,
-          kind: 'annotated',
-        });
-      }
-
-      const sourceMeta = files.find((f) => f.kind === 'SOURCE_IMAGE');
-      if (sourceMeta?.content_url) {
-        annotatedImages.push({
-          label: 'Captured Part Image',
-          imageUrl: `${API_BASE_URL}${sourceMeta.content_url}`,
-          kind: 'original',
-        });
-      }
-
-      const rawMeasurements: Array<Record<string, any>> = Array.isArray(
-        payload.measurements,
-      )
-        ? payload.measurements
-        : [];
-
-      const features =
-        rawMeasurements.length > 0
-          ? rawMeasurements.map(mapMeasurementToFeature)
-          : extractFeaturesFromReport(payload.report);
-
-      const result: InspectionResult = {
-        inspectionId: String(payload.inspection_id),
-        jobId: String(payload.inspection_id),
-        partName: stepRef.partLabel || stepRef.fileName,
-        stepReference: stepRef,
-        partImage,
-        verdict: mapBackendStatusToVerdict(payload.result_status, features.length > 0),
-        isDemoData: false,
-        inspectedAt: payload.completed_at || new Date().toISOString(),
-        features,
-        annotatedImages,
-      };
+      const result = parseInspectionPayload(payload, stepRef, partImage);
 
       return {
         ok: true,
@@ -314,7 +327,7 @@ export class BackendInspectionProvider implements InspectionDataProvider {
 
   async listHistoryRecords(): Promise<ApiResult<InspectionHistoryRecord[]>> {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/inspections?limit=50`);
+      const response = await fetch(`${API_BASE_URL}/api/v1/inspections?limit=25`);
       if (!response.ok) {
         return { ok: true, data: [] };
       }
@@ -323,37 +336,66 @@ export class BackendInspectionProvider implements InspectionDataProvider {
         ? data.inspections
         : [];
 
-      const records: InspectionHistoryRecord[] = items.map((item) => {
-        const verdict = mapBackendStatusToVerdict(item.result_status, true);
-        const stepRef: StepReferenceFile = {
-          id: `step-${item.inspection_id}`,
-          fileName: `${item.profile || 'part'}_reference.step`,
-          fileSizeBytes: 0,
-          extension: '.step',
-          uploadedAt: item.created_at,
-          uploadMode: 'backend',
-        };
-        return {
-          inspectionId: String(item.inspection_id),
-          partName: `Inspection ${item.inspection_id}`,
-          stepFileName: stepRef.fileName,
-          inspectedAt: item.completed_at || item.created_at,
-          verdict,
-          featureCount: Number(item.summary?.total_features ?? 0),
-          isDemoData: false,
-          result: {
-            inspectionId: String(item.inspection_id),
-            jobId: String(item.inspection_id),
-            partName: `Inspection ${item.inspection_id}`,
-            stepReference: stepRef,
-            verdict,
-            isDemoData: false,
+      const completedItems = items.filter(
+        (item) => String(item.status || '').toUpperCase() === 'COMPLETED',
+      );
+
+      const records: InspectionHistoryRecord[] = await Promise.all(
+        completedItems.map(async (item) => {
+          const id = String(item.inspection_id);
+          const stepRef: StepReferenceFile = {
+            id: `step-${id}`,
+            fileName: `${item.profile || 'auto'}_inspection.step`,
+            fileSizeBytes: 0,
+            extension: '.step',
+            uploadedAt: item.created_at,
+            uploadMode: 'backend',
+            partLabel: `Inspection ${id.slice(0, 8)}`,
+          };
+
+          try {
+            const detailRes = await fetch(`${API_BASE_URL}/api/v1/inspections/${id}`);
+            if (detailRes.ok) {
+              const detailPayload = await detailRes.json();
+              const parsedResult = parseInspectionPayload(detailPayload, stepRef);
+              return {
+                inspectionId: id,
+                partName: parsedResult.partName,
+                stepFileName: stepRef.fileName,
+                inspectedAt: parsedResult.inspectedAt,
+                verdict: parsedResult.verdict,
+                featureCount: parsedResult.features.length,
+                isDemoData: false,
+                result: parsedResult,
+              };
+            }
+          } catch {
+            // Fall back to summary if individual detail fetch fails
+          }
+
+          const verdict = mapBackendStatusToVerdict(item.result_status, true);
+          return {
+            inspectionId: id,
+            partName: `Inspection ${id.slice(0, 8)}`,
+            stepFileName: stepRef.fileName,
             inspectedAt: item.completed_at || item.created_at,
-            features: [],
-            annotatedImages: [],
-          },
-        };
-      });
+            verdict,
+            featureCount: Number(item.summary?.total_features ?? 0),
+            isDemoData: false,
+            result: {
+              inspectionId: id,
+              jobId: id,
+              partName: `Inspection ${id.slice(0, 8)}`,
+              stepReference: stepRef,
+              verdict,
+              isDemoData: false,
+              inspectedAt: item.completed_at || item.created_at,
+              features: [],
+              annotatedImages: [],
+            },
+          };
+        }),
+      );
 
       return { ok: true, data: records };
     } catch {
