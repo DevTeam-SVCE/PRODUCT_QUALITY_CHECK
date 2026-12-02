@@ -14,40 +14,58 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useAppTranslation } from '../../i18n/LanguageContext';
+import {
+  ApiError,
+  closeCaptureSession,
+  describeApiError,
+  downloadCaptureFile,
+  openCaptureSession,
+  postCaptureFrame,
+  requestManualCapture,
+  type CaptureFrameResponse,
+  type CaptureResult,
+} from '../../api/pqcApi';
 import type {
   CameraPermissionState,
   PartImageFile,
-  StepReferenceFile,
 } from '../../types/inspection';
 import { formatBytes, validatePartImageFile } from '../../utils/inspectionValidation';
 import { FLANGE_GEOMETRY_SPEC, holePolarToXY } from '../3d/flangeGeometrySpec';
 
 interface PartCapturePanelProps {
   variant: 'quick' | 'stage2';
-  stepReference: StepReferenceFile | null;
+  /** Name of the optional drawing that will be sent with the photo. */
+  drawingFileName: string | null;
   partImage: PartImageFile | null;
   onPartImageChange: (image: PartImageFile | null) => void;
-  onRequestScrollToStep?: () => void;
-  onBackToStep?: () => void;
+  onRequestScrollToDrawing?: () => void;
+  onBackToDrawing?: () => void;
   onContinueToInspection: () => void;
   headingId?: string;
+  /** Height of the measured face above the A4 sheet (mm), sent when the capture session opens. */
+  partHeightMm?: number;
 }
 
 export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
   variant,
-  stepReference,
+  drawingFileName,
   partImage,
   onPartImageChange,
-  onRequestScrollToStep,
-  onBackToStep,
+  onRequestScrollToDrawing,
+  onBackToDrawing,
   onContinueToInspection,
   headingId = 'capture-panel-heading',
+  partHeightMm = 0,
 }) => {
   const { t, effectiveReducedMotion } = useAppTranslation();
 
   const [captureMethod, setCaptureMethod] = useState<'camera' | 'upload'>('camera');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(true);
-  const [autoCountdown, setAutoCountdown] = useState<number | null>(null);
+  // Live status from the backend capture session (POST /api/v1/capture/sessions/{id}/frames)
+  const [frameStatus, setFrameStatus] = useState<CaptureFrameResponse | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [manualPending, setManualPending] = useState(false);
+  const [lensCalibrated, setLensCalibrated] = useState<boolean | null>(null);
   const [cameraState, setCameraState] = useState<CameraPermissionState>('idle');
   const [cameraStreamReady, setCameraStreamReady] = useState(false);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
@@ -57,10 +75,17 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  const sessionRef = useRef<string | null>(null);
+  const autoRef = useRef(autoCaptureEnabled);
+  const manualPendingRef = useRef(false);
+  autoRef.current = autoCaptureEnabled;
+  // Keep the live capture loop independent of parent re-renders (a new callback must not restart the session).
+  const onPartImageChangeRef = useRef(onPartImageChange);
+  onPartImageChangeRef.current = onPartImageChange;
 
   const stopCameraStream = useCallback(() => {
     setCameraStreamReady(false);
-    setAutoCountdown(null);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
@@ -97,6 +122,7 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
     }
   }, [captureMethod, cameraState]);
 
+  /** Plain snapshot of the camera view, without the reference-frame checks (results stay in px). */
   const captureFromCamera = useCallback(() => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
@@ -104,7 +130,6 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
       return;
     }
     setImageError(null);
-    setAutoCountdown(null);
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -137,45 +162,174 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
     );
   }, [onPartImageChange, stopCameraStream, t.inspection.cameraWarmingBtn]);
 
-  // Direct Auto-Capture timer once camera video frame is ready
+  /** Use a backend capture: the rectified (perspective-corrected) image and its mm/px calibration. */
+  const acceptCapture = useCallback(
+    async (cap: CaptureResult, signal?: AbortSignal) => {
+      const blob = await downloadCaptureFile(cap.rectified_url, signal);
+      const fileName = `${cap.capture_id}_rectified.png`;
+      onPartImageChangeRef.current({
+        id: `img-${cap.capture_id}`,
+        fileName,
+        fileSizeBytes: blob.size,
+        mimeType: 'image/png',
+        source: 'camera',
+        previewUrl: URL.createObjectURL(blob),
+        capturedAt: cap.timestamp,
+        width: cap.rectified_wh[0],
+        height: cap.rectified_wh[1],
+        rawFile: new File([blob], fileName, { type: 'image/png' }),
+        mmPerPx: cap.mm_per_px,
+        captureId: cap.capture_id,
+        captureSessionId: cap.session_id,
+      });
+      setImageZoom(1);
+      setImageError(null);
+      stopCameraStream();
+      setCameraState('idle');
+    },
+    [stopCameraStream],
+  );
+
+  // Live reference-frame capture: post camera frames one after another to a backend capture session.
+  // The backend checks every frame (A4 frame visible, aligned, close enough, lit, steady, sharp) and
+  // captures only when all checks pass, exactly like the standalone camera app.
   useEffect(() => {
-    if (
-      captureMethod !== 'camera' ||
-      cameraState !== 'active' ||
-      !cameraStreamReady ||
-      !autoCaptureEnabled ||
-      partImage
-    ) {
-      setAutoCountdown(null);
+    if (captureMethod !== 'camera' || cameraState !== 'active' || !cameraStreamReady || partImage) {
       return;
     }
+    let cancelled = false;
+    let sessionId: string | null = null;
+    const controller = new AbortController();
+    const grab = document.createElement('canvas');
+    const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
-    setAutoCountdown(2);
-    const tickTimer = window.setTimeout(() => {
-      setAutoCountdown(1);
-    }, 750);
-    const snapTimer = window.setTimeout(() => {
-      captureFromCamera();
-    }, 1500);
+    const run = async () => {
+      while (!cancelled) {
+        try {
+          if (!sessionId) {
+            const opened = await openCaptureSession({ part_height_mm: partHeightMm }, controller.signal);
+            sessionId = opened.session_id;
+            sessionRef.current = sessionId;
+            setLensCalibrated(opened.lens_calibrated);
+          }
+          const video = videoRef.current;
+          if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+            await sleep(100);
+            continue;
+          }
+          grab.width = video.videoWidth;
+          grab.height = video.videoHeight;
+          const ctx = grab.getContext('2d');
+          if (!ctx) throw new Error('Canvas is not available in this browser.');
+          ctx.drawImage(video, 0, 0, grab.width, grab.height);
+          const blob = await new Promise<Blob | null>((r) => grab.toBlob(r, 'image/jpeg', 0.9));
+          if (cancelled) break;
+          if (!blob) continue;
+          const st = await postCaptureFrame(sessionId, blob, controller.signal);
+          if (cancelled) break;
+          setFrameStatus(st);
+          setLinkError(null);
+          if (st.captured && (autoRef.current || manualPendingRef.current)) {
+            manualPendingRef.current = false;
+            setManualPending(false);
+            await acceptCapture(st.captured, controller.signal);
+            break;
+          }
+        } catch (err) {
+          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) break;
+          if (err instanceof ApiError && err.errorCode === 'CAPTURE_SESSION_NOT_FOUND') {
+            sessionId = null; // expired: open a new one
+            continue;
+          }
+          setLinkError(describeApiError(err));
+          await sleep(800);
+        }
+      }
+    };
+    void run();
 
     return () => {
-      window.clearTimeout(tickTimer);
-      window.clearTimeout(snapTimer);
+      cancelled = true;
+      controller.abort();
+      if (sessionId) closeCaptureSession(sessionId).catch(() => undefined);
+      sessionRef.current = null;
+      manualPendingRef.current = false;
+      setManualPending(false);
+      setFrameStatus(null);
+      setLinkError(null);
     };
-  }, [
-    captureMethod,
-    cameraState,
-    cameraStreamReady,
-    autoCaptureEnabled,
-    partImage,
-    captureFromCamera,
-  ]);
+  }, [captureMethod, cameraState, cameraStreamReady, partImage, acceptCapture, partHeightMm]);
+
+  /** Capture button: use the verified capture, or ask the backend for a manual capture (needs the 4 corners). */
+  const handleCaptureClick = useCallback(async () => {
+    const st = frameStatus;
+    if (st?.state === 'captured' && st.last_capture) {
+      try {
+        await acceptCapture(st.last_capture);
+      } catch (err) {
+        setImageError(describeApiError(err));
+      }
+      return;
+    }
+    const sid = sessionRef.current;
+    if (!sid) return;
+    try {
+      manualPendingRef.current = true;
+      setManualPending(true);
+      await requestManualCapture(sid);
+    } catch (err) {
+      manualPendingRef.current = false;
+      setManualPending(false);
+      setImageError(describeApiError(err));
+    }
+  }, [frameStatus, acceptCapture]);
+
+  // Draw the detected reference frame over the live video (object-fit: contain mapping).
+  useEffect(() => {
+    const canvas = overlayRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(canvas.clientWidth * dpr);
+    const H = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, W, H);
+    const st = frameStatus;
+    if (!st?.quad || !st.frame_wh) return;
+    const [fw, fh] = st.frame_wh;
+    const k = Math.min(W / fw, H / fh);
+    const ox = (W - fw * k) / 2;
+    const oy = (H - fh * k) / 2;
+    const P = st.quad.map(([x, y]) => [ox + x * k, oy + y * k] as const);
+    const good = ['ready', 'capturing', 'captured'].includes(st.state);
+    const warn = ['adjust', 'partial', 'steady'].includes(st.state);
+    const color = good ? '#16A36A' : warn ? '#F0A83A' : '#EEEEEE';
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.moveTo(P[0][0], P[0][1]);
+    P.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.fill('evenodd');
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(P[0][0], P[0][1]);
+    P.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }, [frameStatus]);
 
   const startCamera = async () => {
     setImageError(null);
     setCaptureMethod('camera');
     setCameraStreamReady(false);
-    setAutoCountdown(null);
     if (typeof window !== 'undefined' && !window.isSecureContext) {
       setCameraState('insecure_context');
       return;
@@ -213,8 +367,9 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
+          // Same resolution the standalone camera app requests: the A4 frame needs >= 2 px/mm.
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
         },
         audio: false,
       });
@@ -443,7 +598,7 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
           <p className="mt-1 text-sm text-[#455563]">{supportText}</p>
         </div>
 
-        {stepReference ? (
+        {drawingFileName ? (
           <div className="flex items-center gap-3 rounded-lg border border-[#16A36A]/30 bg-[#16A36A]/8 px-3 py-2 text-xs">
             <CheckCircle2
               className="h-4 w-4 shrink-0 text-[#16A36A]"
@@ -451,32 +606,32 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
             />
             <div>
               <span className="font-semibold text-[#16A36A]">
-                {t.inspection.stepReadyBadge}:
+                Drawing:
               </span>{' '}
               <span className="font-mono text-[#17232D]">
-                {stepReference.fileName}
+                {drawingFileName}
               </span>
             </div>
-            {(onBackToStep || onRequestScrollToStep) && (
+            {(onBackToDrawing || onRequestScrollToDrawing) && (
               <button
                 type="button"
                 onClick={() => {
-                  if (onRequestScrollToStep) {
-                    onRequestScrollToStep();
-                  } else if (onBackToStep) {
+                  if (onRequestScrollToDrawing) {
+                    onRequestScrollToDrawing();
+                  } else if (onBackToDrawing) {
                     stopCameraStream();
-                    onBackToStep();
+                    onBackToDrawing();
                   }
                 }}
                 className="ml-2 text-xs font-medium text-[#087E8B] hover:underline whitespace-nowrap"
               >
-                {t.inspection.backToStepBtn}
+                Change
               </button>
             )}
           </div>
         ) : (
           <div className="flex items-center gap-2 rounded-lg border border-[#DCE3E8] bg-[#F2F5F7] px-3 py-2 text-xs">
-            <span className="text-[#647586]">{t.inspection.stepMissingBadge}</span>
+            <span className="text-[#647586]">No drawing: image-only analysis</span>
           </div>
         )}
       </div>
@@ -688,40 +843,73 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
             </>
           ) : captureMethod === 'camera' && cameraState === 'active' ? (
             <>
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                onLoadedMetadata={(e) => {
-                  if (e.currentTarget.videoWidth > 0) {
-                    setCameraStreamReady(true);
-                  }
-                }}
-                onCanPlay={(e) => {
-                  if (e.currentTarget.videoWidth > 0) {
-                    setCameraStreamReady(true);
-                  }
-                }}
+              <div
                 className={`relative z-10 ${
                   isQuick ? 'h-[300px] sm:h-[360px]' : 'h-[360px] sm:h-[440px]'
-                } w-full object-contain`}
-              />
-              {autoCountdown !== null && (
-                <div className="absolute left-5 top-5 z-20 flex items-center gap-2 rounded-md border border-[#35D0BE]/50 bg-[#17232D]/90 px-3 py-1.5 text-xs font-medium text-[#35D0BE] backdrop-blur-xs">
-                  <span className="h-2 w-2 rounded-full bg-[#35D0BE] animate-pulse" />
-                  <span>
-                    {t.inspection.autoCaptureCountdown} {autoCountdown}s...
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setAutoCaptureEnabled(false)}
-                    className="ml-1 underline text-[#DCE3E8] hover:text-white"
-                  >
-                    Manual
-                  </button>
+                } w-full`}
+              >
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  onLoadedMetadata={(e) => {
+                    if (e.currentTarget.videoWidth > 0) {
+                      setCameraStreamReady(true);
+                    }
+                  }}
+                  onCanPlay={(e) => {
+                    if (e.currentTarget.videoWidth > 0) {
+                      setCameraStreamReady(true);
+                    }
+                  }}
+                  className="h-full w-full object-contain"
+                />
+                <canvas
+                  ref={overlayRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                />
+              </div>
+              {/* Backend guidance for the reference frame */}
+              <div
+                role="status"
+                aria-live="polite"
+                className={`absolute left-4 right-4 top-4 z-20 rounded-md border bg-[#17232D]/90 px-3 py-2 text-xs backdrop-blur-xs ${
+                  linkError
+                    ? 'border-[#DC5454]/60 text-[#F2B8B8]'
+                    : frameStatus && ['ready', 'capturing', 'captured'].includes(frameStatus.state)
+                      ? 'border-[#16A36A]/60 text-[#BFF0D6]'
+                      : frameStatus && ['adjust', 'partial', 'steady'].includes(frameStatus.state)
+                        ? 'border-[#F0A83A]/60 text-[#F8DDB0]'
+                        : 'border-[#8495A5]/50 text-[#DCE3E8]'
+                }`}
+              >
+                <p className="font-semibold">
+                  {linkError
+                    ? 'Backend capture check unavailable'
+                    : !frameStatus
+                      ? 'Connecting to the backend capture check…'
+                      : frameStatus.state === 'captured' && !autoCaptureEnabled
+                        ? 'Reference frame verified. Press Capture to use this photo.'
+                        : frameStatus.message}
+                </p>
+                {(linkError || frameStatus?.error || frameStatus?.hint) && (
+                  <p className="mt-0.5 opacity-80">{linkError ?? frameStatus?.error ?? frameStatus?.hint}</p>
+                )}
+                {manualPending && <p className="mt-0.5 opacity-80">Manual capture requested…</p>}
+                {frameStatus && lensCalibrated === false && (
+                  <p className="mt-0.5 text-[11px] opacity-70">
+                    Lens not calibrated: mm values are approximate (Settings → Lens calibration).
+                  </p>
+                )}
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full bg-[#16A36A] transition-[width] duration-100"
+                    style={{ width: `${Math.round((frameStatus?.hold ?? 0) * 100)}%` }}
+                  />
                 </div>
-              )}
+              </div>
             </>
           ) : (
             <div className="relative z-10 max-w-lg px-6 py-8 text-center">
@@ -876,8 +1064,9 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
                   <>
                     <button
                       type="button"
-                      disabled={!cameraStreamReady}
-                      onClick={captureFromCamera}
+                      disabled={!cameraStreamReady || !frameStatus?.quad || manualPending}
+                      onClick={handleCaptureClick}
+                      title="Captures with the reference frame: the photo is straightened and calibrated in mm."
                       className="inline-flex items-center gap-2 rounded-md bg-[#087E8B] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#066875] disabled:opacity-60"
                     >
                       <Camera className="h-4 w-4" aria-hidden="true" />
@@ -886,6 +1075,15 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
                           ? t.inspection.cameraCaptureBtn
                           : t.inspection.cameraWarmingBtn}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!cameraStreamReady}
+                      onClick={captureFromCamera}
+                      title="Plain photo without the reference-frame checks: no mm calibration, results in pixels."
+                      className="rounded-md border border-[#DCE3E8] bg-[#F2F5F7] px-4 py-2.5 text-xs font-medium text-[#455563] disabled:opacity-60"
+                    >
+                      Photo without frame (px)
                     </button>
                     <button
                       type="button"

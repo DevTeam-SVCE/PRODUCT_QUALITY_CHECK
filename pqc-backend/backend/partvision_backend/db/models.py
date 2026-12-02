@@ -36,6 +36,16 @@ class Inspection(Base):
         ),
         Index("ix_inspections_status_created_at", "status", "created_at"),
         Index("ix_inspections_result_status_created_at", "result_status", "created_at"),
+        CheckConstraint(
+            "result_status IS NULL OR result_status IN ('PASS', 'REJECT', 'NEEDS_REVIEW', 'DETECTION_ONLY')",
+            name="ck_inspections_result_status",
+        ),
+        CheckConstraint(
+            "scale_source IS NULL OR scale_source IN "
+            "('capture_calibration', 'manual_entry', 'drawing_fit', 'none')",
+            name="ck_inspections_scale_source",
+        ),
+        Index("ux_inspections_client_request_id", "client_request_id", unique=True),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -43,7 +53,12 @@ class Inspection(Base):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="PROCESSING", server_default="PROCESSING")
+    # Overall QC verdict computed by the backend (qc.py); NULL = not evaluated (inspections before verdicts).
     result_status: Mapped[str | None] = mapped_column(String(32))
+    verdict_rule_version: Mapped[str | None] = mapped_column(String(64))
+    verdict_details: Mapped[dict | None] = mapped_column(JSONB)
+    scale_source: Mapped[str | None] = mapped_column(String(32))
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
     profile: Mapped[str | None] = mapped_column(String(32))
     options: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     summary: Mapped[dict | None] = mapped_column(JSONB)
@@ -106,6 +121,13 @@ class InspectionFeatureResult(Base):
     nominal_y: Mapped[float | None] = mapped_column(Float)
     measured_x: Mapped[float | None] = mapped_column(Float)
     measured_y: Mapped[float | None] = mapped_column(Float)
+    dimension_check: Mapped[str | None] = mapped_column(String(64))
+    position_dev_mm: Mapped[float | None] = mapped_column(Float)
+    diameter_dev_mm: Mapped[float | None] = mapped_column(Float)
+    tol_mm: Mapped[float | None] = mapped_column(Float)
+    pos_tol_mm: Mapped[float | None] = mapped_column(Float)
+    tol_source: Mapped[str | None] = mapped_column(String(32))
+    qc_status: Mapped[str | None] = mapped_column(String(32))
     details: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, server_default=func.now())
 

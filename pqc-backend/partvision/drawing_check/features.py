@@ -79,12 +79,20 @@ def check_outline_feature(ctx, f, S):
                  f"(+ = part larger than drawing); {out_bad.mean():.0%} of the edge outside tolerance, "
                  f"{1 - found_o.mean():.0%} not visible", dim_o, "yes" if det_o else "no"])
     results.append(dict(id="outline", status=st_o, dimension_check=dim_o, detected=det_o, rms_mm=float(np.sqrt(np.mean(sd ** 2))), max_excess_mm=float(sd.max()),
-                        max_shortfall_mm=float(sd.min()), fraction_out=float(out_bad.mean())))
+                        max_shortfall_mm=float(sd.min()), fraction_out=float(out_bad.mean()),
+                        **_tolerance(dict(tol=otol, pos_tol=otol, tol_source=model["outline"].get("tol_source"),
+                                          pos_tol_source=model["outline"].get("tol_source")))))
     ctx.draw("polyline", z=1, points=q.tolist(), color=CYAN, width=1, closed=True)
     for a, b_ in _runs(out_bad):
         seg = q[np.arange(a, b_) % len(q)]
         if len(seg) > 1:
             ctx.draw("polyline", z=2, points=seg.tolist(), color=RED, width=3)
+
+
+def _tolerance(f):
+    """The tolerance a feature was judged against (mm) and where it came from (drawing.TOL_SOURCES)."""
+    return dict(tol_mm=f.get("tol"), pos_tol_mm=f.get("pos_tol"), tol_source=f.get("tol_source"),
+                pos_tol_source=f.get("pos_tol_source"))
 
 
 def _soft_wall(r, ref_px, ls, unc_size):
@@ -179,8 +187,9 @@ def check_hole_feature(ctx, f, S):
                  dpos, dd, format_tol(f['tol'], f['pos_tol']), st, note, dim,
                  "" if det is None else ("yes" if det else "no")])
     results.append(dict(id=fid, kind="hole", status=st, dimension_check=dim, detected=det, nominal=dict(x=f["cx"], y=f["cy"], d=f["d"]),
+                        measured=dict(x=float(mx), y=float(my), size=float(md)) if md else None,
                         position_dev_mm=float(dpos) if dpos else None, diameter_dev_mm=float(dd) if dd else None,
-                        note=note))
+                        note=note, **_tolerance(f)))
 
 
 @feature_check("contour")
@@ -214,7 +223,8 @@ def check_contour_feature(ctx, f, S):
     rows.append([fid, f"contour ({f['shape']})", f["rank"], f"{f['cx']:.3f}", f"{f['cy']:.3f}",
                  f"{f['length']:.2f} x {f['width']:.2f}", "", "", "", "", "",
                  format_tol(f['tol'], f['pos_tol']), st, note, dim, "yes" if det else "no"])
-    results.append(dict(id=fid, kind="contour", status=st, dimension_check=dim, detected=det, note=note, edge_found=fr))
+    results.append(dict(id=fid, kind="contour", status=st, dimension_check=dim, detected=det, note=note, edge_found=fr,
+                        **_tolerance(f)))
 
 
 @feature_check("opening")
@@ -260,7 +270,8 @@ def check_opening_feature(ctx, f, S):
     rows.append([fid, f"opening ({f['shape']})", f["rank"], f"{f['cx']:.3f}", f"{f['cy']:.3f}",
                  f"{f['length']:.2f} x {f['width']:.2f}", mx, my, mL, dpos, "",
                  format_tol(f['tol'], f['pos_tol']), st, note, dim, "" if det is None else ("yes" if det else "no")])
-    results.append(dict(id=fid, kind="opening", status=st, dimension_check=dim, detected=det, note=note))
+    results.append(dict(id=fid, kind="opening", status=st, dimension_check=dim, detected=det, note=note,
+                        measured=dict(x=float(mx), y=float(my), size=None) if mx else None, **_tolerance(f)))
 
 
 @feature_check("other")

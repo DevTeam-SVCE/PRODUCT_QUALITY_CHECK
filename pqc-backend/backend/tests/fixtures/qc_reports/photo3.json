@@ -1,0 +1,177 @@
+{
+ "profile": "drawing",
+ "mm_per_px": null,
+ "scale_from": null,
+ "drawing": {
+  "status_counts": {
+   "DETECTED": 5,
+   "NOT MEASURED": 5
+  },
+  "detected": {
+   "found": 5,
+   "checked": 5
+  },
+  "registration": {
+   "px_per_mm": 3.7414664220973375,
+   "coarse_iou": 0.919987180856746,
+   "hole_agreement": 0.7239613241130254,
+   "score": 0.8724613241130253
+  },
+  "results": [
+   {
+    "id": "outline",
+    "status": "DETECTED",
+    "dimension_check": "DEVIATES",
+    "detected": true,
+    "rms_mm": 1.24821937084198,
+    "max_excess_mm": 0.3298863470554352,
+    "max_shortfall_mm": -2.2092251777648926,
+    "fraction_out": 0.4575,
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "W1",
+    "kind": "opening",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "note": "within +-1.06 mm (photo uncertainty) of the tolerance limit; overlap with drawing 95%; L +0.57 W +0.57 mm (4-edge line fit)",
+    "measured": {
+     "x": 145.83,
+     "y": -105.282,
+     "size": null
+    },
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H1",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "DEVIATES",
+    "detected": true,
+    "nominal": {
+     "x": 161.99289488634653,
+     "y": -74.83585394305751,
+     "d": 7.9250677529195706
+    },
+    "measured": {
+     "x": 161.912,
+     "y": -75.013,
+     "size": 8.81
+    },
+    "position_dev_mm": 0.194,
+    "diameter_dev_mm": 0.885,
+    "note": "round edge found but not a dark hole: pin, boss, plug or spot face (the hole is not seen open: check it is drilled)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H2",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "DEVIATES",
+    "detected": true,
+    "nominal": {
+     "x": 165.173837987692,
+     "y": -95.46943019709697,
+     "d": 3.185305262445592
+    },
+    "measured": {
+     "x": 165.183,
+     "y": -95.63,
+     "size": 4.013
+    },
+    "position_dev_mm": 0.161,
+    "diameter_dev_mm": 0.827,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H3",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 165.1738379876921,
+     "y": -127.21943019709623,
+     "d": 3.1853052624387397
+    },
+    "measured": {
+     "x": 165.116,
+     "y": -127.509,
+     "size": 3.915
+    },
+    "position_dev_mm": 0.295,
+    "diameter_dev_mm": 0.729,
+    "note": "within +-0.35 mm (photo uncertainty) of the tolerance limit",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "RING1",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   },
+   {
+    "id": "RING2",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   },
+   {
+    "id": "RING3",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   },
+   {
+    "id": "RING4",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   },
+   {
+    "id": "RING5",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   }
+  ]
+ },
+ "alignment_assessment": {
+  "evaluated": true,
+  "reliable": true,
+  "score": 0.8351832695766062,
+  "parts": {
+   "outline_overlap": 0.919987180856746,
+   "hole_agreement": 0.7239613241130254,
+   "hole_coverage": 0.75,
+   "detected": 1.0
+  },
+  "photo_holes_on_part": 2,
+  "explained_by_drawing": 2,
+  "failed_criteria": [],
+  "criteria": {
+   "rule": "partvision.matching acceptance (matching benchmark)",
+   "min_match_score": 0.65,
+   "min_detected_fraction": 0.5,
+   "min_hole_coverage": 0.45
+  }
+ },
+ "_source": {
+  "photo": "photo3.jpeg",
+  "drawing": "dxf_files/box_front.dxf",
+  "engine": "partvision (this repository)",
+  "note": "real engine output, trimmed to the fields the QC verdict reads"
+ }
+}

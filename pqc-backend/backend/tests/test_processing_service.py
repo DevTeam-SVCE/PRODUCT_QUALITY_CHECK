@@ -118,7 +118,8 @@ class TestRequestProcessingService(unittest.TestCase):
         )
         self.assertIsInstance(outcome, ProcessingSuccess)
         self.assertEqual(outcome.profile, "drawing")
-        self.assertEqual(outcome.result_status, "ENGINE_RESULT")
+        # an engine-provided result_status is never trusted: the API computes the verdict (qc.py)
+        self.assertIsNone(outcome.result_status)
         self.assertEqual(outcome.summary, {"OK": 1})
         self.assertEqual(outcome.measurements[0]["feature_id"], "H1")
         self.assertEqual(outcome.measurements[0]["measured_size"], 2.9)
@@ -357,3 +358,36 @@ class TestRequestProcessingService(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRealEngineChild(unittest.TestCase):
+    """The real engine through the child entry point: the stored report carries the alignment assessment."""
+
+    def test_report_file_contains_alignment_assessment(self):
+        import json as _json
+        import tempfile as _tempfile
+
+        from backend.partvision_backend.processing_service import engine_child_entry
+
+        root = Path(__file__).resolve().parents[2]
+
+        class Conn:
+            sent = None
+
+            def send_bytes(self, data):
+                Conn.sent = data
+
+            def send(self, obj):
+                Conn.sent = obj
+
+            def close(self):
+                pass
+
+        with _tempfile.TemporaryDirectory() as out:
+            engine_child_entry(str(root / "photo1.jpeg"), str(root / "dxf_files" / "circular_top.dxf"),
+                               {"profile": "drawing"}, out, Conn())
+            report = _json.loads((Path(out) / "inspection_report.json").read_text())
+        assessment = report["alignment_assessment"]
+        self.assertTrue(assessment["evaluated"])
+        self.assertTrue(assessment["reliable"], assessment)
+        self.assertIn("tol_source", report["drawing"]["results"][0])

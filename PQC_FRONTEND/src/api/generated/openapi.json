@@ -1,0 +1,2712 @@
+{
+  "components": {
+    "schemas": {
+      "Body_make_lens_calibration_api_v1_capture_lens_calibration_post": {
+        "properties": {
+          "board": {
+            "default": "9x6",
+            "description": "Inner corners COLSxROWS (a 10x7-square board is 9x6).",
+            "title": "Board",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Chessboard photos from the capture camera stream.",
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "square_mm": {
+            "default": 25.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 500.0,
+            "title": "Square Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "photos"
+        ],
+        "title": "Body_make_lens_calibration_api_v1_capture_lens_calibration_post",
+        "type": "object"
+      },
+      "Body_submit_inspection_api_v1_inspections_post": {
+        "properties": {
+          "capture_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Capture id: the image must be that capture's rectified image (byte-identical) for its calibration to count as capture_calibration.",
+            "title": "Capture Id"
+          },
+          "capture_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reference-frame capture session whose capture is the uploaded image.",
+            "title": "Capture Session Id"
+          },
+          "client_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional client-generated UUID. If the response is lost, the client finds this inspection with GET /inspections?client_request_id=...; reusing it returns 409 DUPLICATE_SUBMISSION.",
+            "title": "Client Request Id"
+          },
+          "drawing": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional DXF or JSON drawing (STEP/STP is rejected).",
+            "title": "Drawing"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required JPEG or PNG inspection image.",
+            "title": "Image"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional JSON string matching InspectionOptions.",
+            "title": "Options"
+          }
+        },
+        "title": "Body_submit_inspection_api_v1_inspections_post",
+        "type": "object"
+      },
+      "CaptureSessionOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "part_height_mm": {
+            "default": 0.0,
+            "description": "Height of the measured face above the A4 sheet (mm).",
+            "maximum": 300.0,
+            "minimum": 0.0,
+            "title": "Part Height Mm",
+            "type": "number"
+          }
+        },
+        "title": "CaptureSessionOptions",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Details"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "message"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "FeatureMeasured": {
+        "properties": {
+          "size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Size"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Y"
+          }
+        },
+        "title": "FeatureMeasured",
+        "type": "object"
+      },
+      "FeatureMeasurement": {
+        "description": "Fields currently emitted by drawing_check feature results; no global verdict is implied.",
+        "properties": {
+          "detected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detected"
+          },
+          "diameter_dev_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Diameter Dev Mm"
+          },
+          "dimension_check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dimension Check"
+          },
+          "edge_found": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Edge Found"
+          },
+          "feature_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "fraction_out": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fraction Out"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Kind"
+          },
+          "max_excess_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Excess Mm"
+          },
+          "max_shortfall_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Shortfall Mm"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureMeasured"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nominal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureNominal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "pos_tol_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pos Tol Mm"
+          },
+          "position_dev_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position Dev Mm"
+          },
+          "qc_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qc Reason"
+          },
+          "qc_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qc Status"
+          },
+          "rms_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Rms Mm"
+          },
+          "shape": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shape"
+          },
+          "status": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Status",
+            "type": "string"
+          },
+          "tol_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tol Mm"
+          },
+          "tolerance_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tolerance Source"
+          }
+        },
+        "required": [
+          "feature_id",
+          "status"
+        ],
+        "title": "FeatureMeasurement",
+        "type": "object"
+      },
+      "FeatureNominal": {
+        "properties": {
+          "d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "D"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Y"
+          }
+        },
+        "title": "FeatureNominal",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InspectionFileMetadata": {
+        "properties": {
+          "content_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Content Url"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "SOURCE_IMAGE",
+              "SOURCE_DRAWING",
+              "ANNOTATED_IMAGE",
+              "REPORT_JSON",
+              "MEASUREMENTS_CSV",
+              "DEBUG_IMAGE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "media_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Media Type"
+          },
+          "original_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Original Filename"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "file_id",
+          "kind",
+          "created_at"
+        ],
+        "title": "InspectionFileMetadata",
+        "type": "object"
+      },
+      "InspectionFilesResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionFileMetadata"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "InspectionFilesResponse",
+        "type": "object"
+      },
+      "InspectionHistoryItem": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "inspection_id": {
+            "format": "uuid",
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "result_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PASS",
+                  "REJECT",
+                  "NEEDS_REVIEW",
+                  "DETECTION_ONLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Result Status"
+          },
+          "scale_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "capture_calibration",
+                  "manual_entry",
+                  "drawing_fit",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scale Source"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "PROCESSING",
+              "COMPLETED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "inspection_id",
+          "status",
+          "created_at"
+        ],
+        "title": "InspectionHistoryItem",
+        "type": "object"
+      },
+      "InspectionHistoryResponse": {
+        "properties": {
+          "inspections": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionHistoryItem"
+            },
+            "title": "Inspections",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inspections",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "InspectionHistoryResponse",
+        "type": "object"
+      },
+      "InspectionMeasurementsResponse": {
+        "properties": {
+          "inspection_id": {
+            "format": "uuid",
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureMeasurement"
+            },
+            "title": "Measurements",
+            "type": "array"
+          },
+          "offset": {
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "scale_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "capture_calibration",
+                  "manual_entry",
+                  "drawing_fit",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scale Source"
+          },
+          "total": {
+            "minimum": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "units": {
+            "$ref": "#/components/schemas/MeasurementUnits"
+          }
+        },
+        "required": [
+          "inspection_id",
+          "measurements",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "InspectionMeasurementsResponse",
+        "type": "object"
+      },
+      "InspectionOptions": {
+        "additionalProperties": false,
+        "description": "Subset of PartVision analysis options intended for the future HTTP API.",
+        "properties": {
+          "bore_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 100000,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bore Mm"
+          },
+          "calib_fixed_scale": {
+            "default": false,
+            "title": "Calib Fixed Scale",
+            "type": "boolean"
+          },
+          "detect_pos_tol": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detect Pos Tol"
+          },
+          "detect_size_tol": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detect Size Tol"
+          },
+          "hole_polarity": {
+            "default": "dark",
+            "enum": [
+              "dark",
+              "bright"
+            ],
+            "title": "Hole Polarity",
+            "type": "string"
+          },
+          "ignore_calib": {
+            "default": false,
+            "title": "Ignore Calib",
+            "type": "boolean"
+          },
+          "known_mm": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Known Mm",
+            "type": "array"
+          },
+          "mirror": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "no",
+              "yes"
+            ],
+            "title": "Mirror",
+            "type": "string"
+          },
+          "mm_per_px": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1000,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mm Per Px"
+          },
+          "pockets": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Pockets",
+            "type": "string"
+          },
+          "pos_tol": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pos Tol"
+          },
+          "profile": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "inspect",
+              "drawing"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "segmentation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "edges",
+                  "otsu"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Segmentation"
+          },
+          "shape": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "round",
+              "other"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "tol": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tol"
+          }
+        },
+        "title": "InspectionOptions",
+        "type": "object"
+      },
+      "InspectionReportResponse": {
+        "properties": {
+          "inspection_id": {
+            "format": "uuid",
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "report": {
+            "additionalProperties": true,
+            "title": "Report",
+            "type": "object"
+          }
+        },
+        "required": [
+          "inspection_id",
+          "report"
+        ],
+        "title": "InspectionReportResponse",
+        "type": "object"
+      },
+      "InspectionStatusResponse": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error Message"
+          },
+          "inspection_id": {
+            "format": "uuid",
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "result_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PASS",
+                  "REJECT",
+                  "NEEDS_REVIEW",
+                  "DETECTION_ONLY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Result Status"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScaleInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scale_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "capture_calibration",
+                  "manual_entry",
+                  "drawing_fit",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scale Source"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "PROCESSING",
+              "COMPLETED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Summary"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QCVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "inspection_id",
+          "status",
+          "created_at"
+        ],
+        "title": "InspectionStatusResponse",
+        "type": "object"
+      },
+      "InspectionSubmissionResponse": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/InspectionFileMetadata"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "files_url": {
+            "minLength": 1,
+            "title": "Files Url",
+            "type": "string"
+          },
+          "inspection_id": {
+            "format": "uuid",
+            "title": "Inspection Id",
+            "type": "string"
+          },
+          "measurements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Measurements",
+            "type": "array"
+          },
+          "measurements_truncated": {
+            "default": false,
+            "title": "Measurements Truncated",
+            "type": "boolean"
+          },
+          "measurements_url": {
+            "minLength": 1,
+            "title": "Measurements Url",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Report"
+          },
+          "report_url": {
+            "minLength": 1,
+            "title": "Report Url",
+            "type": "string"
+          },
+          "result_status": {
+            "enum": [
+              "PASS",
+              "REJECT",
+              "NEEDS_REVIEW",
+              "DETECTION_ONLY"
+            ],
+            "title": "Result Status",
+            "type": "string"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/ScaleInfo"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "const": "COMPLETED",
+            "title": "Status",
+            "type": "string"
+          },
+          "status_url": {
+            "minLength": 1,
+            "title": "Status Url",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "total_measurements": {
+            "minimum": 0,
+            "title": "Total Measurements",
+            "type": "integer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/QCVerdict"
+          }
+        },
+        "required": [
+          "inspection_id",
+          "status",
+          "result_status",
+          "verdict",
+          "scale",
+          "summary",
+          "measurements",
+          "total_measurements",
+          "files",
+          "status_url",
+          "report_url",
+          "measurements_url",
+          "files_url",
+          "created_at",
+          "started_at",
+          "completed_at"
+        ],
+        "title": "InspectionSubmissionResponse",
+        "type": "object"
+      },
+      "MeasurementUnits": {
+        "properties": {
+          "deviations": {
+            "default": "mm",
+            "title": "Deviations",
+            "type": "string"
+          },
+          "nominal_and_measured": {
+            "default": "mm (drawing coordinates)",
+            "title": "Nominal And Measured",
+            "type": "string"
+          },
+          "tolerances": {
+            "default": "mm",
+            "title": "Tolerances",
+            "type": "string"
+          }
+        },
+        "title": "MeasurementUnits",
+        "type": "object"
+      },
+      "QCVerdict": {
+        "description": "Why the inspection got its result_status.",
+        "properties": {
+          "alignment": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Alignment"
+          },
+          "feature_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Feature Counts"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "required_features": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Required Features"
+          },
+          "rule_version": {
+            "title": "Rule Version",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "PASS",
+              "REJECT",
+              "NEEDS_REVIEW",
+              "DETECTION_ONLY"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "rule_version",
+          "reasons"
+        ],
+        "title": "QCVerdict",
+        "type": "object"
+      },
+      "ScaleInfo": {
+        "description": "Where the inspection's mm scale came from. Only a verified, validated capture_calibration supports PASS.",
+        "properties": {
+          "capture": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capture"
+          },
+          "drawing_alignment_px_per_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Drawing Alignment Px Per Mm"
+          },
+          "engine_scale_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Engine Scale From"
+          },
+          "independent": {
+            "default": false,
+            "title": "Independent",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "mm_per_px": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mm Per Px"
+          },
+          "source": {
+            "enum": [
+              "capture_calibration",
+              "manual_entry",
+              "drawing_fit",
+              "none"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScaleUnits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "validated": {
+            "default": false,
+            "title": "Validated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "ScaleInfo",
+        "type": "object"
+      },
+      "ScaleUnits": {
+        "properties": {
+          "feature_results": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Feature Results"
+          },
+          "image_dims": {
+            "default": "px",
+            "title": "Image Dims",
+            "type": "string"
+          },
+          "image_dims_mm_available": {
+            "default": false,
+            "title": "Image Dims Mm Available",
+            "type": "boolean"
+          }
+        },
+        "title": "ScaleUnits",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Internal-only PartVision inspection API. POST submissions are processed synchronously in a spawned child process, then persisted to PostgreSQL with their report, measurements, and file metadata. All registered /api/v1 operations are implemented. Authentication is not implemented; inspection UUIDs are identifiers, not authorization. Restrict network access until an access-control boundary is deployed. Errors use {error_code, message, details?}; internal paths, SQL errors, and stack traces are not public API data.",
+    "title": "PartVision Backend API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/capture/lens-calibration": {
+      "get": {
+        "operationId": "get_lens_calibration_api_v1_capture_lens_calibration_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Lens Calibration",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      },
+      "post": {
+        "operationId": "make_lens_calibration_api_v1_capture_lens_calibration_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_make_lens_calibration_api_v1_capture_lens_calibration_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Lens Calibration",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/lens-calibration/reset": {
+      "post": {
+        "operationId": "reset_lens_calibration_api_v1_capture_lens_calibration_reset_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reset Lens Calibration",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/sessions": {
+      "post": {
+        "operationId": "open_capture_session_api_v1_capture_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CaptureSessionOptions"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Options"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Capture Session",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/sessions/{session_id}/capture": {
+      "post": {
+        "operationId": "request_manual_capture_api_v1_capture_sessions__session_id__capture_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Manual Capture",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/sessions/{session_id}/captures/{capture_id}/{file}": {
+      "get": {
+        "operationId": "get_capture_file_api_v1_capture_sessions__session_id__captures__capture_id___file__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "capture_id",
+            "required": true,
+            "schema": {
+              "title": "Capture Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rectified",
+                "original",
+                "detection",
+                "calibration"
+              ],
+              "title": "File",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Capture File",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/sessions/{session_id}/close": {
+      "post": {
+        "operationId": "close_capture_session_api_v1_capture_sessions__session_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Capture Session",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/sessions/{session_id}/frames": {
+      "post": {
+        "operationId": "post_capture_frame_api_v1_capture_sessions__session_id__frames_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Capture Frame",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/capture/sessions/{session_id}/retake": {
+      "post": {
+        "operationId": "retake_capture_api_v1_capture_sessions__session_id__retake_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retake Capture",
+        "tags": [
+          "capture"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/inspections": {
+      "get": {
+        "description": "Returns a stable, paginated inspection history. No authentication or user filtering is implemented.",
+        "operationId": "list_inspections_api_v1_inspections_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PROCESSING",
+                    "COMPLETED",
+                    "FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "auto",
+                    "inspect",
+                    "drawing"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile"
+            }
+          },
+          {
+            "description": "Stored QC verdict; NOT_EVALUATED = completed inspections without a verdict.",
+            "in": "query",
+            "name": "result_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PASS",
+                    "REJECT",
+                    "NEEDS_REVIEW",
+                    "DETECTION_ONLY",
+                    "NOT_EVALUATED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stored QC verdict; NOT_EVALUATED = completed inspections without a verdict.",
+              "title": "Result Status"
+            }
+          },
+          {
+            "description": "Find the inspection a client submitted (e.g. after a lost response).",
+            "in": "query",
+            "name": "client_request_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Find the inspection a client submitted (e.g. after a lost response).",
+              "title": "Client Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionHistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          }
+        },
+        "summary": "List inspections",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      },
+      "post": {
+        "description": "Validate and stage multipart source files, run the existing inspection engine in an isolated spawned process, persist the terminal result, and return the result directly.",
+        "operationId": "submit_inspection_api_v1_inspections_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_inspection_api_v1_inspections_post",
+                "required": [
+                  "image"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionSubmissionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "client_request_id was already used (DUPLICATE_SUBMISSION)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An upload exceeds its configured size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A file extension is unsupported (STEP/STP: STEP_NOT_SUPPORTED)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A file or options value failed validation."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The configured processing concurrency limit is reached."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Storage or database persistence failed."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "An optional engine dependency is unavailable."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Inspection processing timed out."
+          }
+        },
+        "summary": "Submit an inspection",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/inspections/{inspection_id}": {
+      "get": {
+        "operationId": "get_inspection_status_api_v1_inspections__inspection_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Inspection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          }
+        },
+        "summary": "Get inspection status",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/inspections/{inspection_id}/files": {
+      "get": {
+        "operationId": "list_inspection_files_api_v1_inspections__inspection_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Inspection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionFilesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          }
+        },
+        "summary": "List inspection files",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/inspections/{inspection_id}/files/{file_id}/content": {
+      "get": {
+        "operationId": "get_inspection_file_content_api_v1_inspections__inspection_id__files__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Inspection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/dxf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "model/step": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The requested inspection file as a binary attachment."
+          },
+          "404": {
+            "description": "The inspection or file was not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          }
+        },
+        "summary": "Download inspection file",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/inspections/{inspection_id}/measurements": {
+      "get": {
+        "operationId": "get_inspection_measurements_api_v1_inspections__inspection_id__measurements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Inspection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionMeasurementsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          },
+          "409": {
+            "description": "Measurements are not available yet."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          }
+        },
+        "summary": "Get feature measurements",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/inspections/{inspection_id}/report": {
+      "get": {
+        "operationId": "get_inspection_report_api_v1_inspections__inspection_id__report_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inspection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Inspection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          },
+          "409": {
+            "description": "The inspection has not completed."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A standardized error response."
+          }
+        },
+        "summary": "Get inspection report",
+        "tags": [
+          "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  }
+}

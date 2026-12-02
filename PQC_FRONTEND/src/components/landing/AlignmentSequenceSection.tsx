@@ -155,7 +155,7 @@ export const AlignmentSequenceSection: React.FC<AlignmentSequenceSectionProps> =
           Model-to-Photo Alignment
         </h2>
         <p className="mt-2 text-sm sm:text-base leading-relaxed text-[#455563]">
-          Watch how a STEP reference model rotates, scales, mirrors for opposite faces, and applies
+          Watch how a reference drawing rotates, scales, mirrors for opposite faces, and applies
           perspective correction before snapping feature markers onto the physical part.
         </p>
       </div>

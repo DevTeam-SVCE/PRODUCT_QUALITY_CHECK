@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Trash2 } from 'lucide-react';
+import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { useAppTranslation } from '../../i18n/LanguageContext';
-import { inspectionProvider } from '../../data/providers/inspectionProvider';
+import { API_BASE_URL, describeApiError, getHealthLive, getHealthReady } from '../../api/pqcApi';
 import type { LanguageCode } from '../../types/inspection';
+import { LensCalibrationPanel } from '../../components/settings/LensCalibrationPanel';
 
 export const SettingsPage: React.FC = () => {
   const { t, language, setLanguage, preferences, updatePreferences } =
@@ -27,10 +28,21 @@ export const SettingsPage: React.FC = () => {
     window.setTimeout(() => setSavedNotice(null), 2500);
   };
 
-  const handleClearDemo = async () => {
-    await inspectionProvider.clearHistoryRecords();
-    setSavedNotice(t.history.clearDemoBtn);
-    window.setTimeout(() => setSavedNotice(null), 2500);
+  const [health, setHealth] = useState<{ live: string; ready: string } | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  // GET /health/live + GET /health/ready
+  const handleCheckBackend = async () => {
+    setChecking(true);
+    const [live, ready] = await Promise.allSettled([getHealthLive(), getHealthReady()]);
+    setHealth({
+      live: live.status === 'fulfilled' ? live.value.status : describeApiError(live.reason),
+      ready:
+        ready.status === 'fulfilled'
+          ? `${ready.value.status} (database ${ready.value.checks.database})`
+          : describeApiError(ready.reason),
+    });
+    setChecking(false);
   };
 
   return (
@@ -163,23 +175,34 @@ export const SettingsPage: React.FC = () => {
         </div>
       </form>
 
-      {/* Demo Data Controls */}
+      {/* Backend connection */}
       <section className="rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-6">
-        <h2 className="font-display text-base font-semibold text-[#17232D]">
-          {t.settings.demoSectionTitle}
-        </h2>
+        <h2 className="font-display text-base font-semibold text-[#17232D]">Backend connection</h2>
         <p className="mt-1 text-xs text-[#647586]">
-          {t.settings.demoSectionDesc}
+          API base URL: <span className="font-mono text-[#17232D]">{API_BASE_URL}</span> (VITE_INSPECTION_API_BASE_URL)
         </p>
+        {health && (
+          <dl className="mt-3 space-y-1 text-xs text-[#455563]">
+            <div>
+              /health/live: <span className="font-mono text-[#17232D]">{health.live}</span>
+            </div>
+            <div>
+              /health/ready: <span className="font-mono text-[#17232D]">{health.ready}</span>
+            </div>
+          </dl>
+        )}
         <button
           type="button"
-          onClick={handleClearDemo}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-[#DCE3E8] bg-[#F2F5F7] px-3.5 py-2 text-xs font-medium text-[#DC5454] hover:border-[#DC5454]"
+          onClick={handleCheckBackend}
+          disabled={checking}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-[#DCE3E8] bg-[#F2F5F7] px-3.5 py-2 text-xs font-medium text-[#17232D] hover:border-[#087E8B] disabled:opacity-60"
         >
-          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{t.history.clearDemoBtn}</span>
+          <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <span>Check backend</span>
         </button>
       </section>
+
+      <LensCalibrationPanel />
     </div>
   );
 };

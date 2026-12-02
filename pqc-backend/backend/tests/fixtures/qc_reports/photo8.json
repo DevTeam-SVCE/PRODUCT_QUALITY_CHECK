@@ -1,0 +1,562 @@
+{
+ "profile": "drawing",
+ "mm_per_px": null,
+ "scale_from": null,
+ "drawing": {
+  "status_counts": {
+   "DETECTED": 6,
+   "OK": 16,
+   "NOT MEASURED": 1
+  },
+  "detected": {
+   "found": 22,
+   "checked": 22
+  },
+  "registration": {
+   "px_per_mm": 8.668956618638608,
+   "coarse_iou": 0.9899172503166324,
+   "hole_agreement": 0.9054681229202611,
+   "score": 1.2024681229202612
+  },
+  "results": [
+   {
+    "id": "outline",
+    "status": "DETECTED",
+    "dimension_check": "DEVIATES",
+    "detected": true,
+    "rms_mm": 0.4339123070240021,
+    "max_excess_mm": 0.22279588878154755,
+    "max_shortfall_mm": -2.7187345027923584,
+    "fraction_out": 0.15375,
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "W1",
+    "kind": "contour",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "note": "within +-0.43 mm (photo uncertainty) of the tolerance limit; inner contour (recess/step edge): edge found on 100%, median offset +0.05 mm",
+    "edge_found": 1.0,
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H1",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 148.5,
+     "y": -105.0,
+     "d": 29.0
+    },
+    "measured": {
+     "x": 148.366,
+     "y": -104.922,
+     "size": 29.285
+    },
+    "position_dev_mm": 0.155,
+    "diameter_dev_mm": 0.285,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H2",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 171.084467993,
+     "y": -147.354950188,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 171.07,
+     "y": -147.227,
+     "size": 5.28
+    },
+    "position_dev_mm": 0.129,
+    "diameter_dev_mm": 0.08,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H3",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 184.726059851,
+     "y": -136.490833392,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 184.584,
+     "y": -136.275,
+     "size": 5.139
+    },
+    "position_dev_mm": 0.258,
+    "diameter_dev_mm": -0.061,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H4",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 195.451084835,
+     "y": -114.979761159,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 195.275,
+     "y": -114.779,
+     "size": 5.178
+    },
+    "position_dev_mm": 0.267,
+    "diameter_dev_mm": -0.022,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H5",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 190.069219382,
+     "y": -81.0,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 189.927,
+     "y": -80.866,
+     "size": 5.177
+    },
+    "position_dev_mm": 0.197,
+    "diameter_dev_mm": -0.023,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H6",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 172.5,
+     "y": -63.430780618,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 172.36,
+     "y": -63.308,
+     "size": 5.157
+    },
+    "position_dev_mm": 0.188,
+    "diameter_dev_mm": -0.043,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H7",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 160.923314165,
+     "y": -58.635560338,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 160.754,
+     "y": -58.574,
+     "size": 5.213
+    },
+    "position_dev_mm": 0.181,
+    "diameter_dev_mm": 0.013,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H8",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 137.702349391,
+     "y": -58.23023689,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 137.675,
+     "y": -58.266,
+     "size": 5.303
+    },
+    "position_dev_mm": 0.045,
+    "diameter_dev_mm": 0.103,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H9",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 106.118515543,
+     "y": -82.465364986,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 106.06,
+     "y": -82.404,
+     "size": 5.217
+    },
+    "position_dev_mm": 0.085,
+    "diameter_dev_mm": 0.017,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H10",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 100.5,
+     "y": -105.0,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 100.479,
+     "y": -104.915,
+     "size": 5.198
+    },
+    "position_dev_mm": 0.087,
+    "diameter_dev_mm": -0.002,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H11",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 102.849287218,
+     "y": -119.83281573,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 102.829,
+     "y": -119.705,
+     "size": 5.164
+    },
+    "position_dev_mm": 0.128,
+    "diameter_dev_mm": -0.036,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H12",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 114.558874503,
+     "y": -138.941125497,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 114.536,
+     "y": -138.941,
+     "size": 5.457
+    },
+    "position_dev_mm": 0.023,
+    "diameter_dev_mm": 0.257,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H13",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 144.316524348,
+     "y": -152.817345508,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 144.315,
+     "y": -152.696,
+     "size": 5.3
+    },
+    "position_dev_mm": 0.121,
+    "diameter_dev_mm": 0.1,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H14",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 102.135560338,
+     "y": -92.576685835,
+     "d": 4.5
+    },
+    "measured": {
+     "x": 102.126,
+     "y": -92.497,
+     "size": 4.574
+    },
+    "position_dev_mm": 0.079,
+    "diameter_dev_mm": 0.074,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H15",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 182.441125497,
+     "y": -71.058874503,
+     "d": 4.5
+    },
+    "measured": {
+     "x": 182.358,
+     "y": -71.012,
+     "size": 4.615
+    },
+    "position_dev_mm": 0.096,
+    "diameter_dev_mm": 0.115,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H16",
+    "kind": "hole",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "nominal": {
+     "x": 160.923314165,
+     "y": -151.364439662,
+     "d": 4.5
+    },
+    "measured": {
+     "x": 160.882,
+     "y": -151.277,
+     "size": 4.751
+    },
+    "position_dev_mm": 0.096,
+    "diameter_dev_mm": 0.251,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H17",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "size ok, position n/a",
+    "detected": true,
+    "nominal": {
+     "x": 152.160541195,
+     "y": -63.15982268,
+     "d": 4.0
+    },
+    "measured": {
+     "x": 151.733,
+     "y": -66.587,
+     "size": 3.769
+    },
+    "position_dev_mm": 3.445,
+    "diameter_dev_mm": -0.231,
+    "note": "on the recess/pocket floor (lower than the fitted face): appears 3.4 mm from the drawing position because the photo is taken at an angle (parallax); position not checkable from this photo, size checked",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H18",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "UNCERTAIN",
+    "detected": true,
+    "nominal": {
+     "x": 148.5,
+     "y": -57.0,
+     "d": 3.3
+    },
+    "measured": {
+     "x": 148.583,
+     "y": -57.293,
+     "size": 3.399
+    },
+    "position_dev_mm": 0.306,
+    "diameter_dev_mm": 0.099,
+    "note": "weak wall fit; within +-0.20 mm (photo uncertainty) of the tolerance limit",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H19",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 106.930780618,
+     "y": -129.0,
+     "d": 3.3
+    },
+    "measured": {
+     "x": 107.356,
+     "y": -128.74,
+     "size": 3.246
+    },
+    "position_dev_mm": 0.503,
+    "diameter_dev_mm": -0.054,
+    "note": "within +-0.20 mm (photo uncertainty) of the tolerance limit",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H20",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 190.069219382,
+     "y": -129.0,
+     "d": 3.3
+    },
+    "measured": {
+     "x": 189.703,
+     "y": -128.732,
+     "size": 3.203
+    },
+    "position_dev_mm": 0.45,
+    "diameter_dev_mm": -0.097,
+    "note": "within +-0.20 mm (photo uncertainty) of the tolerance limit",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "RING1",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   }
+  ]
+ },
+ "alignment_assessment": {
+  "evaluated": true,
+  "reliable": true,
+  "score": 0.9476073370027315,
+  "parts": {
+   "outline_overlap": 0.9899172503166324,
+   "hole_agreement": 0.9054681229202611,
+   "hole_coverage": 0.9,
+   "detected": 1.0
+  },
+  "photo_holes_on_part": 18,
+  "explained_by_drawing": 17,
+  "failed_criteria": [],
+  "criteria": {
+   "rule": "partvision.matching acceptance (matching benchmark)",
+   "min_match_score": 0.65,
+   "min_detected_fraction": 0.5,
+   "min_hole_coverage": 0.45
+  }
+ },
+ "_source": {
+  "photo": "photo8.png",
+  "drawing": "dxf_files/circular_top.dxf",
+  "engine": "partvision (this repository)",
+  "note": "real engine output, trimmed to the fields the QC verdict reads"
+ }
+}

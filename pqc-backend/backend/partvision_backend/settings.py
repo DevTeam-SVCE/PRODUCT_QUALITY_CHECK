@@ -11,7 +11,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
-DEFAULT_DRAWING_EXTENSIONS = (".dxf", ".json", ".step", ".stp")
+# STEP/STP is rejected explicitly by the inspection API (STEP_NOT_SUPPORTED) until the parts library (Phase 1).
+DEFAULT_DRAWING_EXTENSIONS = (".dxf", ".json")
 
 
 def _default_data_dir():
@@ -53,6 +54,9 @@ class Settings(BaseSettings):
     inspection_timeout_seconds: int = Field(default=900, ge=1, le=86400)
     max_artifact_bytes: int = Field(default=100 * 1024 * 1024, gt=0, le=2_147_483_647)
     stale_processing_age_seconds: int = Field(default=3600, ge=60, le=604800)
+    # Lens calibration (calibrate_camera.py JSON) used by live capture sessions when none was made through the API
+    # (POST /api/v1/capture/lens-calibration). Unset = no lens correction, assumed field of view.
+    camera_intrinsics_path: Path | None = None
 
     @field_validator("data_dir", mode="before")
     @classmethod

@@ -1,0 +1,507 @@
+{
+ "profile": "drawing",
+ "mm_per_px": null,
+ "scale_from": null,
+ "drawing": {
+  "status_counts": {
+   "DEVIATES": 3,
+   "MISSING": 15,
+   "DETECTED": 4,
+   "NOT MEASURED": 1
+  },
+  "detected": {
+   "found": 4,
+   "checked": 22
+  },
+  "registration": {
+   "px_per_mm": 1.836848821073844,
+   "coarse_iou": 0.6231092156993403,
+   "hole_agreement": 0.09831202447121747,
+   "score": 0.20443702447121748
+  },
+  "results": [
+   {
+    "id": "outline",
+    "status": "DEVIATES",
+    "dimension_check": "UNCERTAIN",
+    "detected": false,
+    "rms_mm": 1.1312553882598877,
+    "max_excess_mm": 2.808365821838379,
+    "max_shortfall_mm": -2.6357407569885254,
+    "fraction_out": 0.31375,
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "W1",
+    "kind": "contour",
+    "status": "DEVIATES",
+    "dimension_check": "UNCERTAIN",
+    "detected": false,
+    "note": "edge visible on only 44% of the contour; inner contour (recess/step edge): edge found on 44%, median offset +1.45 mm",
+    "edge_found": 0.4425,
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H1",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 148.5,
+     "y": -105.0,
+     "d": 29.0
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no edge and no contrast at the expected place (8 gray levels)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H2",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 171.084467993,
+     "y": -147.354950188,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (5 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H3",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 184.726059851,
+     "y": -136.490833392,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (1 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H4",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 195.451084835,
+     "y": -114.979761159,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (2 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H5",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 190.069219382,
+     "y": -81.0,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (10 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H6",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 172.5,
+     "y": -63.430780618,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (2 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H7",
+    "kind": "hole",
+    "status": "DEVIATES",
+    "dimension_check": "DEVIATES",
+    "detected": false,
+    "nominal": {
+     "x": 160.923314165,
+     "y": -58.635560338,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 160.752,
+     "y": -58.456,
+     "size": 7.815
+    },
+    "position_dev_mm": 0.248,
+    "diameter_dev_mm": 2.615,
+    "note": "",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H8",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 137.702349391,
+     "y": -58.23023689,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 137.719,
+     "y": -58.195,
+     "size": 4.944
+    },
+    "position_dev_mm": 0.039,
+    "diameter_dev_mm": -0.256,
+    "note": "within +-0.60 mm (photo uncertainty) of the tolerance limit; round edge found but not a dark hole: pin, boss, plug or spot face (the hole is not seen open: check it is drilled)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H9",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 106.118515543,
+     "y": -82.465364986,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 106.375,
+     "y": -82.851,
+     "size": 4.957
+    },
+    "position_dev_mm": 0.463,
+    "diameter_dev_mm": -0.243,
+    "note": "within +-0.60 mm (photo uncertainty) of the tolerance limit; round edge found but not a dark hole: pin, boss, plug or spot face (the hole is not seen open: check it is drilled)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H10",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 100.5,
+     "y": -105.0,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (2 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H11",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 102.849287218,
+     "y": -119.83281573,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (1 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H12",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 114.558874503,
+     "y": -138.941125497,
+     "d": 5.2
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (2 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H13",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 144.316524348,
+     "y": -152.817345508,
+     "d": 5.2
+    },
+    "measured": {
+     "x": 144.134,
+     "y": -152.707,
+     "size": 4.965
+    },
+    "position_dev_mm": 0.213,
+    "diameter_dev_mm": -0.235,
+    "note": "within +-0.60 mm (photo uncertainty) of the tolerance limit; round edge found but not a dark hole: pin, boss, plug or spot face (the hole is not seen open: check it is drilled)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H14",
+    "kind": "hole",
+    "status": "DETECTED",
+    "dimension_check": "CAN'T VERIFY",
+    "detected": true,
+    "nominal": {
+     "x": 102.135560338,
+     "y": -92.576685835,
+     "d": 4.5
+    },
+    "measured": {
+     "x": 102.207,
+     "y": -92.504,
+     "size": 4.581
+    },
+    "position_dev_mm": 0.102,
+    "diameter_dev_mm": 0.081,
+    "note": "within +-0.60 mm (photo uncertainty) of the tolerance limit; round edge found but not a dark hole: pin, boss, plug or spot face (the hole is not seen open: check it is drilled)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H15",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 182.441125497,
+     "y": -71.058874503,
+     "d": 4.5
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (2 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H16",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 160.923314165,
+     "y": -151.364439662,
+     "d": 4.5
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (6 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H17",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 152.160541195,
+     "y": -63.15982268,
+     "d": 4.0
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (2 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H18",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 148.5,
+     "y": -57.0,
+     "d": 3.3
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (6 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H19",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 106.930780618,
+     "y": -129.0,
+     "d": 3.3
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (1 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "H20",
+    "kind": "hole",
+    "status": "MISSING",
+    "dimension_check": "MISSING",
+    "detected": null,
+    "nominal": {
+     "x": 190.069219382,
+     "y": -129.0,
+     "d": 3.3
+    },
+    "measured": null,
+    "position_dev_mm": null,
+    "diameter_dev_mm": null,
+    "note": "no round hole within 1.25 diameters of the expected place (6 gray levels contrast there)",
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "RING1",
+    "kind": "ring",
+    "status": "NOT MEASURED"
+   }
+  ]
+ },
+ "alignment_assessment": {
+  "evaluated": true,
+  "reliable": false,
+  "score": 0.31691911180291965,
+  "parts": {
+   "outline_overlap": 0.6231092156993403,
+   "hole_agreement": 0.09831202447121747,
+   "hole_coverage": 0.1,
+   "detected": 0.18181818181818182
+  },
+  "photo_holes_on_part": 2,
+  "explained_by_drawing": 1,
+  "failed_criteria": [
+   "score 0.32 < 0.65",
+   "18% of its features found < 50%",
+   "explains 1 of the 2 holes on the part (10% < 45%)"
+  ],
+  "criteria": {
+   "rule": "partvision.matching acceptance (matching benchmark)",
+   "min_match_score": 0.65,
+   "min_detected_fraction": 0.5,
+   "min_hole_coverage": 0.45
+  }
+ },
+ "_source": {
+  "photo": "photo3.jpeg",
+  "drawing": "dxf_files/circular_top.dxf",
+  "engine": "partvision (this repository)",
+  "note": "real engine output, trimmed to the fields the QC verdict reads"
+ }
+}

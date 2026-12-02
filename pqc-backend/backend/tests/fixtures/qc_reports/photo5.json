@@ -1,0 +1,80 @@
+{
+ "profile": "drawing",
+ "mm_per_px": null,
+ "scale_from": null,
+ "drawing": {
+  "status_counts": {
+   "OK": 1,
+   "DETECTED": 1
+  },
+  "detected": {
+   "found": 2,
+   "checked": 2
+  },
+  "registration": {
+   "px_per_mm": 3.7588611954536777,
+   "coarse_iou": 0.9806809285003915,
+   "hole_agreement": 0.0,
+   "score": 0.2985
+  },
+  "results": [
+   {
+    "id": "outline",
+    "status": "OK",
+    "dimension_check": "OK",
+    "detected": true,
+    "rms_mm": 0.09056494385004044,
+    "max_excess_mm": 0.18388022482395172,
+    "max_shortfall_mm": -0.48121485114097595,
+    "fraction_out": 0.0,
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   },
+   {
+    "id": "W1",
+    "kind": "opening",
+    "status": "DETECTED",
+    "dimension_check": "DEVIATES",
+    "detected": true,
+    "note": "overlap with drawing 93%; L +0.95 W +0.71 mm (4-edge line fit)",
+    "measured": {
+     "x": 150.959,
+     "y": -105.215,
+     "size": null
+    },
+    "tol_mm": 0.5,
+    "pos_tol_mm": 0.5,
+    "tol_source": "default",
+    "pos_tol_source": "default"
+   }
+  ]
+ },
+ "alignment_assessment": {
+  "evaluated": true,
+  "reliable": true,
+  "score": 0.9922723714001566,
+  "parts": {
+   "outline_overlap": 0.9806809285003915,
+   "hole_agreement": 0.0,
+   "hole_coverage": 1.0,
+   "detected": 1.0
+  },
+  "photo_holes_on_part": 0,
+  "explained_by_drawing": 0,
+  "failed_criteria": [],
+  "criteria": {
+   "rule": "partvision.matching acceptance (matching benchmark)",
+   "min_match_score": 0.65,
+   "min_detected_fraction": 0.5,
+   "min_hole_coverage": 0.45
+  }
+ },
+ "_source": {
+  "photo": "photo5.jpeg",
+  "drawing": "dxf_files/box_rear.dxf",
+  "engine": "partvision (this repository)",
+  "note": "real engine output, trimmed to the fields the QC verdict reads"
+ }
+}

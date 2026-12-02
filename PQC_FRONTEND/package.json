@@ -8,7 +8,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "node --import tsx --test $(find src -name '*.test.ts' -o -name '*.test.tsx')",
+    "gen:api": "node scripts/gen-api-types.mjs",
+    "gen:api:check": "node scripts/gen-api-types.mjs --check",
+    "test:e2e": "node --import tsx --test e2e/*.e2e.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

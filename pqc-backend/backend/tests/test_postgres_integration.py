@@ -73,7 +73,9 @@ class TestPostgreSQLIntegration(unittest.TestCase):
                 id=inspection_id,
                 status="COMPLETED",
                 profile="drawing",
-                result_status="ENGINE_RESULT",
+                result_status="NEEDS_REVIEW",
+                verdict_rule_version="test",
+                scale_source="drawing_fit",
                 options={"profile": "drawing", "tol": 0.25, "nested": {"enabled": True}},
                 summary={"OK": 1},
             ))
@@ -102,7 +104,7 @@ class TestPostgreSQLIntegration(unittest.TestCase):
                 inspection_id=inspection_id
             ).one()
             self.assertEqual(inspection.status, "COMPLETED")
-            self.assertEqual(inspection.result_status, "ENGINE_RESULT")
+            self.assertEqual((inspection.result_status, inspection.scale_source), ("NEEDS_REVIEW", "drawing_fit"))
             self.assertEqual(inspection.options["nested"]["enabled"], True)
             self.assertEqual(stored_file.size_bytes, 123)
             self.assertEqual(stored_file.sha256, "a" * 64)
@@ -161,6 +163,51 @@ class TestPostgreSQLIntegration(unittest.TestCase):
                     getattr(module, action)()
         finally:
             connection.close()
+
+    def test_migration_0004_adds_verdict_columns_without_touching_history(self):
+        schema = f"pvision_migration_test_{uuid.uuid4().hex}"
+        inspection_id = uuid.uuid4()
+        try:
+            for revision in ("0001_initial_backend_schema", "0002_inspection_job_leases",
+                             "0003_synchronous_inspections"):
+                self._run_migration(schema, revision, "upgrade")
+
+            def query(sql):
+                with self.engine.connect() as connection:
+                    try:
+                        with connection.begin():
+                            connection.exec_driver_sql(f'SET LOCAL search_path TO "{schema}"')
+                            return connection.exec_driver_sql(sql).all()
+                    finally:
+                        connection.rollback()
+
+            query("INSERT INTO inspections (id, status, options, summary) VALUES "
+                  f"('{inspection_id}', 'COMPLETED', '{{}}', '{{\"OK\": 1}}') RETURNING id")
+            query("INSERT INTO inspection_feature_results (id, inspection_id, feature_id, status, details) VALUES "
+                  f"('{uuid.uuid4()}', '{inspection_id}', 'H1', 'OK', '{{\"position_dev_mm\": 0.1}}') RETURNING id")
+            before = query("SELECT id, status, summary, result_status FROM inspections")
+            self._run_migration(schema, "0004_qc_verdict_scale_measurements", "upgrade")
+            after = query("SELECT id, status, summary, result_status, scale_source, verdict_details, "
+                          "client_request_id FROM inspections")
+            self.assertEqual([tuple(r[:4]) for r in after], [tuple(r) for r in before])
+            self.assertEqual(tuple(after[0][4:]), (None, None, None))  # nothing back-filled
+            feature = query("SELECT details, qc_status, tol_mm, tol_source FROM inspection_feature_results")[0]
+            self.assertEqual(tuple(feature), ({"position_dev_mm": 0.1}, None, None, None))
+            for bad in ("result_status = 'PERFECT'", "scale_source = 'guessed'"):
+                with self.assertRaises(IntegrityError):
+                    query(f"UPDATE inspections SET {bad} RETURNING id")
+            request_id = uuid.uuid4()
+            query(f"UPDATE inspections SET result_status = 'REJECT', client_request_id = '{request_id}' RETURNING id")
+            with self.assertRaises(IntegrityError):
+                query("INSERT INTO inspections (id, status, options, client_request_id) VALUES "
+                      f"('{uuid.uuid4()}', 'COMPLETED', '{{}}', '{request_id}') RETURNING id")
+            self._run_migration(schema, "0004_qc_verdict_scale_measurements", "downgrade")
+            rows = query("SELECT id, status, summary FROM inspections")
+            self.assertEqual([tuple(r) for r in rows], [tuple(r[:3]) for r in before])
+        finally:
+            with self.engine.begin() as connection:
+                connection.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+            self.engine.dispose()  # _run_migration leaves pooled connections on the dropped schema
 
     def test_migration_from_0001_reaches_synchronous_schema_and_preserves_history(self):
         schema = f"pvision_migration_test_{uuid.uuid4().hex}"

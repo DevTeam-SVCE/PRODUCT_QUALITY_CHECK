@@ -8,6 +8,40 @@ from pydantic import AwareDatetime, AliasChoices, BaseModel, ConfigDict, Field, 
 
 
 InspectionStatus = Literal["PROCESSING", "COMPLETED", "FAILED"]
+# Overall QC verdict, computed only by the backend (partvision_backend/qc.py). null = not evaluated.
+ResultStatus = Literal["PASS", "REJECT", "NEEDS_REVIEW", "DETECTION_ONLY"]
+ScaleSource = Literal["capture_calibration", "manual_entry", "drawing_fit", "none"]
+
+
+class QCVerdict(BaseModel):
+    """Why the inspection got its result_status."""
+
+    verdict: ResultStatus
+    rule_version: str
+    reasons: list[str]
+    feature_counts: dict[str, int] | None = None
+    alignment: dict[str, Any] | None = None
+    required_features: str | None = None
+
+
+class ScaleUnits(BaseModel):
+    feature_results: str | None = None
+    image_dims: str = "px"
+    image_dims_mm_available: bool = False
+
+
+class ScaleInfo(BaseModel):
+    """Where the inspection's mm scale came from. Only a verified, validated capture_calibration supports PASS."""
+
+    source: ScaleSource
+    mm_per_px: float | None = None
+    independent: bool = False
+    validated: bool = False
+    issues: list[str] = Field(default_factory=list)
+    capture: dict[str, Any] | None = None
+    engine_scale_from: str | None = None
+    drawing_alignment_px_per_mm: float | None = None
+    units: ScaleUnits | None = None
 
 
 class InspectionOptions(BaseModel):
@@ -73,7 +107,9 @@ class InspectionSubmissionResponse(BaseModel):
     inspection_id: UUID
     status: Literal["COMPLETED"]
     profile: str | None = None
-    result_status: str | None = None
+    result_status: ResultStatus
+    verdict: QCVerdict
+    scale: ScaleInfo
     summary: dict[str, Any]
     report: dict[str, Any] | None = None
     measurements: list[dict[str, Any]]
@@ -92,7 +128,10 @@ class InspectionSubmissionResponse(BaseModel):
 class InspectionStatusResponse(BaseModel):
     inspection_id: UUID
     status: InspectionStatus
-    result_status: str | None = None
+    result_status: ResultStatus | None = None
+    verdict: QCVerdict | None = None
+    scale: ScaleInfo | None = None
+    scale_source: ScaleSource | None = None
     profile: str | None = None
     summary: dict[str, Any] | None = None
     created_at: AwareDatetime
@@ -105,7 +144,8 @@ class InspectionStatusResponse(BaseModel):
 class InspectionHistoryItem(BaseModel):
     inspection_id: UUID
     status: InspectionStatus
-    result_status: str | None = None
+    result_status: ResultStatus | None = None
+    scale_source: ScaleSource | None = None
     profile: str | None = None
     created_at: AwareDatetime
     started_at: AwareDatetime | None = None
@@ -182,10 +222,23 @@ class FeatureMeasurement(BaseModel):
     edge_found: float | None = Field(default=None, ge=0, le=1)
     shape: str | None = None
     note: str | None = None
+    tol_mm: float | None = None
+    pos_tol_mm: float | None = None
+    tolerance_source: str | None = None
+    qc_status: str | None = None
+    qc_reason: str | None = None
+
+
+class MeasurementUnits(BaseModel):
+    nominal_and_measured: str = "mm (drawing coordinates)"
+    deviations: str = "mm"
+    tolerances: str = "mm"
 
 
 class InspectionMeasurementsResponse(BaseModel):
     inspection_id: UUID
+    units: MeasurementUnits = Field(default_factory=MeasurementUnits)
+    scale_source: ScaleSource | None = None
     measurements: list[FeatureMeasurement]
     total: int = Field(ge=0)
     limit: int = Field(ge=1)

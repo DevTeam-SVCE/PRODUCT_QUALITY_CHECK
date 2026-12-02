@@ -246,7 +246,7 @@ def _finish(outline, is_round, feats, default_tol, default_pos_tol):
                              tol=default_tol), features=sorted(feats, key=lambda f: (f["rank"] or 999)))
 
 
-def load_spec(path, default_tol, default_pos_tol, notes):
+def load_spec(path, default_tol, default_pos_tol, notes, sources=("default", "default")):
     """JSON spec (mm, y down like the drawing as you read it on paper):
     {"outline": {"type": "rect", "length": 90, "width": 56}   or {"type": "circle", "d": 110}
                  or {"type": "polygon", "points": [[x, y], ...]},
@@ -259,6 +259,12 @@ def load_spec(path, default_tol, default_pos_tol, notes):
     s = json.load(open(path))
     tol = float(s.get("tolerance", default_tol))
     ptol = float(s.get("position_tolerance", s.get("tolerance", default_pos_tol)))
+    # tolerance sources: stated in this spec ("drawing_spec") or the caller's default (sources)
+    tol_src = "drawing_spec" if "tolerance" in s else sources[0]
+    ptol_src = "drawing_spec" if ("position_tolerance" in s or "tolerance" in s) else sources[1]
+
+    def src(item, key, fallback):
+        return "drawing_spec" if key in item else fallback
     o = s["outline"]
     if o["type"] == "rect":
         L, Wd = float(o["length"]), float(o["width"])
@@ -272,7 +278,8 @@ def load_spec(path, default_tol, default_pos_tol, notes):
     feats = []
     for h in s.get("holes", []):
         feats.append(dict(kind="hole", id=h.get("id"), cx=float(h["x"]), cy=float(h["y"]), d=float(h["d"]),
-                          size=float(h["d"]), tol=float(h.get("tol", tol)), pos_tol=float(h.get("pos_tol", ptol))))
+                          size=float(h["d"]), tol=float(h.get("tol", tol)), pos_tol=float(h.get("pos_tol", ptol)),
+                          tol_source=src(h, "tol", tol_src), pos_tol_source=src(h, "pos_tol", ptol_src)))
         if h.get("id") is None:
             feats[-1].pop("id")
     for w in s.get("openings", []):
@@ -293,14 +300,17 @@ def load_spec(path, default_tol, default_pos_tol, notes):
         shape, area, L_, W_ = _shape_of(pts)
         f = dict(kind="opening", pts=pts, cx=_centroid(pts)[0], cy=_centroid(pts)[1], shape=shape, length=L_,
                  width=W_, size=2 * math.sqrt(area / math.pi), area=area, tol=float(w.get("tol", tol)),
-                 pos_tol=float(w.get("pos_tol", ptol)))
+                 pos_tol=float(w.get("pos_tol", ptol)), tol_source=src(w, "tol", tol_src),
+                 pos_tol_source=src(w, "pos_tol", ptol_src))
         if w.get("id"):
             f["id"] = w["id"]
         feats.append(f)
     for v in s.get("visual", []):
         feats.append(dict(kind="visual", id=v.get("id", "V"), cx=float(v["x"]), cy=float(v["y"]),
                           d=float(v.get("d", 0)), size=float(v.get("d", 0))))
-    return _finish(outline, o["type"] == "circle", feats, tol, ptol)
+    model = _finish(outline, o["type"] == "circle", feats, tol, ptol)
+    model["outline"]["tol_source"] = tol_src
+    return model
 
 
 def build_raster(circles, segs, notes, default_tol, default_pos_tol, outline_is_part=False):
@@ -428,15 +438,35 @@ def build_raster(circles, segs, notes, default_tol, default_pos_tol, outline_is_
     return _finish(outline, False, feats, default_tol, default_pos_tol)
 
 
-def load(path, default_tol=None, default_pos_tol=None):
-    """-> (model, notes, info)"""
+# Where a feature's tolerance came from (reported per feature as tol_source / pos_tol_source):
+#   "drawing_spec" - stated in the drawing file itself (JSON spec: per feature or its global "tolerance")
+#   "request"      - the caller's default tolerance (command line --tol / api tol=..., the HTTP API's tol / pos_tol)
+#   "default"      - config tolerance.default_mm: nobody stated a tolerance for this feature
+TOL_SOURCES = ("drawing_spec", "request", "default")
+
+
+def _tag_sources(model, tol_src, pos_src):
+    """Mark features (and the outline) whose tolerance the drawing did not state with the default's source."""
+    for f in model["features"]:
+        f.setdefault("tol_source", tol_src)
+        f.setdefault("pos_tol_source", pos_src)
+    model["outline"].setdefault("tol_source", tol_src)
+    return model
+
+
+def load(path, default_tol=None, default_pos_tol=None, default_source="request"):
+    """-> (model, notes, info). default_tol / default_pos_tol apply to features whose tolerance the drawing does
+    not state; None = config tolerance.default_mm. Every feature carries tol_source / pos_tol_source (TOL_SOURCES)."""
     notes = []
+    tol_src = default_source if default_tol is not None else "default"
     if default_tol is None:
         default_tol = float(C["tolerance"]["default_mm"])
     ptol = default_pos_tol if default_pos_tol is not None else default_tol
+    pos_src = default_source if default_pos_tol is not None else tol_src
     path_text = os.fspath(path)
     if path_text.lower().endswith(".json"):
-        return load_spec(path, default_tol, ptol, notes), notes, dict(source="json spec")
+        model = load_spec(path, default_tol, ptol, notes, sources=(tol_src, pos_src))
+        return _tag_sources(model, tol_src, pos_src), notes, dict(source="json spec")
     source_ext = os.path.splitext(path_text)[1].lower()
     conversion = None
     parser_path = path_text
@@ -454,7 +484,8 @@ def load(path, default_tol=None, default_pos_tol=None):
     circles, segs, skipped, info = load_dxf(parser_path, notes)
     if skipped:
         notes.append("Ignored in the drawing: " + ", ".join(f"{v} x {k}" for k, v in sorted(skipped.items())))
-    model = build_raster(circles, segs, notes, default_tol, ptol, outline_is_part=conversion is not None)
+    model = _tag_sources(build_raster(circles, segs, notes, default_tol, ptol, outline_is_part=conversion is not None),
+                         tol_src, pos_src)
     if conversion is None:
         info.update(source="dxf", skipped=skipped)
     else:

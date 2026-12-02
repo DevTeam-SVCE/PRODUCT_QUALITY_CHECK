@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { LanguageProvider } from '../../i18n/LanguageContext';
+import { InspectionResultsView } from './InspectionResultsView';
+import type { FeatureMeasurement, InspectionStatusResponse } from '../../api/pqcApi';
+
+const base: InspectionStatusResponse = {
+  inspection_id: 'insp-1',
+  status: 'COMPLETED',
+  profile: 'drawing',
+  created_at: '2026-12-02T10:00:00Z',
+  completed_at: '2026-12-02T10:00:20Z',
+};
+
+const hole: FeatureMeasurement = {
+  feature_id: 'H1',
+  kind: 'hole',
+  status: 'OK',
+  dimension_check: 'OK',
+  nominal: { x: 148.5, y: -105, d: 29 },
+  measured: { x: 148.551, y: -105.057, size: 29.045 },
+  position_dev_mm: 0.076,
+  diameter_dev_mm: 0.045,
+  tol_mm: 0.5,
+  pos_tol_mm: 0.5,
+  tolerance_source: 'default_experimental',
+  qc_status: 'NOT_CONFIGURED',
+};
+
+function render(inspection: InspectionStatusResponse, report: Record<string, unknown> | null, rows: FeatureMeasurement[] = []) {
+  return renderToStaticMarkup(
+    <LanguageProvider>
+      <InspectionResultsView
+        inspection={inspection}
+        report={report}
+        measurements={rows}
+        totalMeasurements={rows.length}
+        files={[]}
+      />
+    </LanguageProvider>,
+  );
+}
+
+test('shows the backend verdict, its reasons and the scale source; never computes one', () => {
+  const html = render(
+    {
+      ...base,
+      result_status: 'NEEDS_REVIEW',
+      verdict: { verdict: 'NEEDS_REVIEW', rule_version: 'r1', reasons: ['14 feature(s) NOT_CONFIGURED: H1'] },
+      scale: { source: 'drawing_fit', mm_per_px: 0.21, issues: ['scale fitted from the drawing itself'] },
+    },
+    { dims_px: { outer_d: 812.5 } },
+    [hole],
+  );
+  assert.match(html, /data-verdict="NEEDS_REVIEW"/);
+  assert.match(html, /14 feature\(s\) NOT_CONFIGURED: H1/);
+  assert.match(html, /fitted from the drawing itself/);
+  // all features OK in the engine is still not shown as PASS: the verdict is the backend's
+  assert.doesNotMatch(html, /data-verdict="PASS"/);
+});
+
+test('pixel measurements are labelled px and never converted or labelled mm', () => {
+  const html = render(
+    { ...base, result_status: 'DETECTION_ONLY', profile: 'inspect',
+      verdict: { verdict: 'DETECTION_ONLY', rule_version: 'r1', reasons: ['photo-only'] },
+      scale: { source: 'manual_entry', mm_per_px: 0.25, issues: [] } },
+    { dims_px: { outer_d: 812.5 }, mm_per_px: 0.25 },
+  );
+  assert.match(html, /812\.50 px/);
+  assert.doesNotMatch(html, /203\.1/); // 812.5 x 0.25: no frontend conversion
+  assert.doesNotMatch(html, /mm \(px/);
+  assert.match(html, /length \(px\)/);
+});
+
+test('drawing feature values carry mm units, tolerance and its source', () => {
+  const html = render({ ...base, result_status: 'NEEDS_REVIEW',
+    verdict: { verdict: 'NEEDS_REVIEW', rule_version: 'r1', reasons: [] } }, null, [hole]);
+  assert.match(html, /nominal x \/ y \/ Ø \(mm\)/);
+  assert.match(html, /measured x \/ y \/ Ø \(mm\)/);
+  assert.match(html, /148\.551 \/ -105\.057 \/ 29\.045/);
+  assert.match(html, /0\.50 \/ 0\.50/);
+  assert.match(html, /default_experimental/);
+  assert.match(html, /NOT_CONFIGURED/);
+});
+
+test('inspections stored before verdicts show NOT EVALUATED and no inferred verdict', () => {
+  const legacy = { ...hole, measured: null, qc_status: null, tolerance_source: null, tol_mm: null, pos_tol_mm: null };
+  const html = render({ ...base, result_status: null, verdict: null, scale: null }, null, [legacy]);
+  assert.match(html, /data-verdict="NOT_EVALUATED"/);
+  assert.match(html, /stored before the backend computed QC verdicts/);
+  assert.match(html, /not evaluated/);
+  assert.doesNotMatch(html, /data-verdict="(PASS|REJECT)"/);
+});
+
+test('no frontend source defines or derives the old PERFECT / NOT CONFIRMED / MISMATCH verdicts', () => {
+  const root = join(process.cwd(), 'src');
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(ts|tsx)$/.test(name) && !name.endsWith('.test.ts') && !name.endsWith('.test.tsx')) files.push(path);
+    }
+  };
+  walk(root);
+  const offenders = files.filter((f) => /'PERFECT'|"PERFECT"|'NOT CONFIRMED'|OverallVerdict/.test(readFileSync(f, 'utf8')));
+  assert.deepEqual(offenders, []);
+});

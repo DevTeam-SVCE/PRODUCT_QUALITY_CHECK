@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { FLANGE_GEOMETRY_SPEC, holePolarToXY } from '../3d/flangeGeometrySpec';
-import { FeatureStatusIndicator, VerdictIndicator } from '../ui/StatusBadge';
+import { FeatureStatusIndicator, QcVerdictBadge } from '../ui/StatusBadge';
 import type { CoreFeatureStatus } from '../../types/inspection';
 
 interface ScanFeatureRow {
@@ -445,7 +445,7 @@ export const MachineVisionScanSection: React.FC<MachineVisionScanSectionProps> =
 
             <div className="mt-5 flex items-center justify-between border-t border-[#DCE3E8] pt-4">
               <span className="text-xs font-medium text-[#455563]">Simulated Verdict</span>
-              <VerdictIndicator verdict="MISMATCH" />
+              <QcVerdictBadge verdict="REJECT" />
             </div>
           </div>
         </div>

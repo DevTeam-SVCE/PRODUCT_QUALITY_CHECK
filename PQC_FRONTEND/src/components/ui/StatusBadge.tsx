@@ -10,8 +10,8 @@ import {
 import type {
   CoreFeatureStatus,
   FeatureStatus,
-  OverallVerdict,
 } from '../../types/inspection';
+import type { ResultStatus } from '../../api/pqcApi';
 import { useAppTranslation } from '../../i18n/LanguageContext';
 
 const STATUS_STYLES: Record<
@@ -90,38 +90,36 @@ export const FeatureStatusIndicator: React.FC<{ status: FeatureStatus }> = ({
   );
 };
 
-export const VerdictIndicator: React.FC<{ verdict?: OverallVerdict }> = ({
+/**
+ * The backend's overall QC verdict (result_status). The frontend never computes or infers it:
+ * null means the backend stored no verdict (inspection from before verdicts existed, or not completed).
+ */
+export const QcVerdictBadge: React.FC<{ verdict: ResultStatus | null | undefined; large?: boolean }> = ({
   verdict,
+  large = false,
 }) => {
   const { t } = useAppTranslation();
-  if (!verdict) {
-    return (
-      <span className="text-sm font-medium text-[#647586]">
-        {t.results.notAvailable}
-      </span>
-    );
-  }
-
+  const key = verdict ?? 'NOT_EVALUATED';
   const style =
-    verdict === 'PERFECT'
-      ? 'text-[#16A36A] border-[#16A36A]/30 bg-[#16A36A]/8'
-      : verdict === 'NOT CONFIRMED'
-        ? 'text-[#7C9A10] border-[#7C9A10]/30 bg-[#7C9A10]/10'
-        : 'text-[#DC5454] border-[#DC5454]/30 bg-[#DC5454]/8';
-
-  const Icon =
-    verdict === 'PERFECT'
-      ? CheckCircle2
-      : verdict === 'NOT CONFIRMED'
-        ? AlertTriangle
-        : XCircle;
-
+    key === 'PASS'
+      ? 'text-[#16A36A] border-[#16A36A]/40 bg-[#16A36A]/10'
+      : key === 'REJECT'
+        ? 'text-[#DC5454] border-[#DC5454]/40 bg-[#DC5454]/10'
+        : key === 'NEEDS_REVIEW'
+          ? 'text-[#94620B] border-[#E5A12A]/50 bg-[#E5A12A]/12'
+          : key === 'DETECTION_ONLY'
+            ? 'text-[#3985D6] border-[#3985D6]/40 bg-[#3985D6]/10'
+            : 'text-[#647586] border-[#DCE3E8] bg-[#F2F5F7]';
+  const Icon = key === 'PASS' ? CheckCircle2 : key === 'REJECT' ? XCircle : AlertTriangle;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${style}`}
+      data-verdict={key}
+      className={`inline-flex items-center gap-1.5 rounded border font-semibold whitespace-nowrap ${
+        large ? 'px-3.5 py-1.5 text-base' : 'px-2 py-0.5 text-xs'
+      } ${style}`}
     >
-      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{t.verdicts[verdict]}</span>
+      <Icon className={large ? 'h-5 w-5 shrink-0' : 'h-3.5 w-3.5 shrink-0'} aria-hidden="true" />
+      <span>{t.verdicts[key]}</span>
     </span>
   );
 };

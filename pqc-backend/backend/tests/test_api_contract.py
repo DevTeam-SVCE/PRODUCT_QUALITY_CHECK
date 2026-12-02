@@ -77,6 +77,9 @@ class TestVersionedApiContract(unittest.TestCase):
         response = InspectionSubmissionResponse(
             inspection_id=inspection_id,
             status="COMPLETED",
+            result_status="DETECTION_ONLY",
+            verdict={"verdict": "DETECTION_ONLY", "rule_version": "test", "reasons": ["photo-only"]},
+            scale={"source": "none"},
             summary={},
             measurements=[],
             total_measurements=0,
@@ -91,6 +94,12 @@ class TestVersionedApiContract(unittest.TestCase):
         )
         self.assertEqual(response.inspection_id, inspection_id)
         self.assertIsNotNone(response.created_at.tzinfo)
+        # only the backend's four verdicts and four scale sources are valid
+        for field, value in (("result_status", "PERFECT"), ("result_status", "ENGINE_RESULT")):
+            with self.assertRaises(ValidationError):
+                InspectionSubmissionResponse(**{**response.model_dump(), field: value})
+        with self.assertRaises(ValidationError):
+            InspectionSubmissionResponse(**{**response.model_dump(), "scale": {"source": "guessed"}})
 
         with self.assertRaises(ValidationError):
             InspectionStatusResponse(

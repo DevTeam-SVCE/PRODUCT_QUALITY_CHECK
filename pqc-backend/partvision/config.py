@@ -379,7 +379,14 @@ DEFAULTS = {
                                                 #   hole; the shifted dark spot is then its shadow)
             "pin_inside_radii": 0.6, "pin_around_radii": [1.1, 1.4],  # inside / around that edge (x its radius)
             "pin_max_scatter_radii": 0.1,   # a pin's chamfered top scatters more than a plain edge
+            # a round edge counts (pin/boss/spot face) only with a gray step across it OR a crisp gradient along it;
+            # a filled-in or smeared spot has neither (benchmark photos: real edges step 8-11, crisp ones gradient
+            # 41-75; smeared spots step 0-3, gradient 6-9.5)
+            "edge_check_inside_radii": [0.55, 0.85], "edge_check_around_radii": [1.15, 1.45],
+            "edge_min_step_gray": 5.0,
+            "edge_min_gradient": 20.0,      # median |radial Sobel| along the fitted circle (smoothed gray)
             "measured_size_ratio": [0.5, 1.6],  # measured hole radius within these x expected
+            "reject_unsupported_weak_wall": True,  # no hole-shaped spot nearby + weak wall trace: MISSING (shading)
             "max_recentre_radii": 0.6,
             "grid_steps": 7,                # shifted hole: strongest spot on this grid within one diameter
             "recess_reach_radii": 4.5,      # holes on a recess floor (parallax) are searched this far ...

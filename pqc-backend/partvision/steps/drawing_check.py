@@ -39,8 +39,17 @@ def drawing_load(ctx):
     path = ctx.opt_get("drawing")
     if not path:
         raise SystemExit("the drawing check needs --drawing FILE.dxf, FILE.json, FILE.step or FILE.stp")
-    tol = float(ctx.opt_get("tol") or C["tolerance"]["default_mm"])
-    model, notes, info = dwg.load(path, tol, ctx.opt_get("pos_tol") or C["tolerance"]["position_mm"])
+    # tol / pos_tol given by the caller apply where the drawing states no tolerance; each feature records where its
+    # tolerance came from (tol_source: drawing_spec / request / default, see drawing.TOL_SOURCES)
+    tol = ctx.opt_get("tol") or None
+    pos_tol = ctx.opt_get("pos_tol") or None
+    model, notes, info = dwg.load(path, None if tol is None else float(tol),
+                                  None if pos_tol is None else float(pos_tol),
+                                  default_source="request")
+    if pos_tol is None and C["tolerance"]["position_mm"] is not None:
+        for f in model["features"]:
+            if f.get("pos_tol_source") != "drawing_spec":
+                f["pos_tol"], f["pos_tol_source"] = float(C["tolerance"]["position_mm"]), "default"
     for n in notes:
         ctx.note(n)
     fixed = ctx.opt_get("mm_per_px")

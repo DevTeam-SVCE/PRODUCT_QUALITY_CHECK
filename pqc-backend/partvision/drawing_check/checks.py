@@ -118,6 +118,29 @@ def _check_bore(ctx, c, r, k, out):
     return out
 
 
+def _real_round_edge(ctx, x, y, r, k):
+    """Is the fitted circle a real edge? A pin/boss/spot-face edge has either a gray-level step across it or a
+    clear radial gradient along it; a filled-in or smeared spot leaves a ring with neither."""
+    ci, (co0, co1) = k["edge_check_inside_radii"], k["edge_check_around_radii"]
+    step = abs(ctx.disc_stat(x, y, ci[0] * r, ci[1] * r) - ctx.disc_stat(x, y, co0 * r, co1 * r))
+    if step >= k["edge_min_step_gray"]:
+        return True
+    th = np.linspace(0, 2 * np.pi, 90, endpoint=False)
+    xs = (x + r * np.cos(th)).astype(np.float32)[None]
+    ys = (y + r * np.sin(th)).astype(np.float32)[None]
+    m = int(math.ceil(r)) + 4
+    xa, ya = int(max(x - m, 0)), int(max(y - m, 0))
+    patch = ctx.gs[ya:int(min(y + m + 1, ctx.H)), xa:int(min(x + m + 1, ctx.W))].astype(np.float32)
+    if patch.size == 0:
+        return False
+    gx = cv2.Sobel(patch, cv2.CV_32F, 1, 0)
+    gy = cv2.Sobel(patch, cv2.CV_32F, 0, 1)
+    gxv = cv2.remap(gx, xs - xa, ys - ya, cv2.INTER_LINEAR)[0]
+    gyv = cv2.remap(gy, xs - xa, ys - ya, cv2.INTER_LINEAR)[0]
+    radial = np.abs(gxv * np.cos(th) + gyv * np.sin(th))
+    return float(np.median(radial)) >= k["edge_min_gradient"]
+
+
 def _round_edge(ctx, c_exp, r, k, out, not_dark_inside=False):
     """No dark hole: is there a round edge of about the right size (pin, boss, plug, spot face)? With
     not_dark_inside, only when the inside of that edge is not darker than just outside it (a pin's top, not a
@@ -129,6 +152,8 @@ def _round_edge(ctx, c_exp, r, k, out, not_dark_inside=False):
                                                             else k["edge_max_scatter_radii"]) * r) and \
             math.hypot(fe["x"] - c_exp[0], fe["y"] - c_exp[1]) <= k["edge_max_offset_radii"] * r \
             and e0 <= fe["r"] / r <= e1:
+        if not _real_round_edge(ctx, fe["x"], fe["y"], fe["r"], k):
+            return False  # a soft, contrast-free ring (a smear or a filled-in spot), not a pin/boss edge
         if not_dark_inside:
             pi, (po0, po1) = k["pin_inside_radii"], k["pin_around_radii"]
             inside = ctx.disc_stat(fe["x"], fe["y"], 0, pi * fe["r"])
@@ -269,6 +294,14 @@ def check_hole(ctx, f, sim, g5, reach_k=None, exclude=()):
             return out
         out.update(status="MISSING", note="no hole at the expected place; the nearest "
                                           "mark within one diameter is not a round hole")
+        return out
+    if not cands and not bad and not h["quality_ok"] and k["reject_unsupported_weak_wall"]:
+        # contrast at the expected place but no hole-shaped spot anywhere near it, and the wall trace is weak:
+        # shading or a highlight band across the face, not a hole (an open hole shows as a compact spot)
+        if _round_edge(ctx, c_exp, r, k, out):
+            return out
+        out.update(status="MISSING", note="no hole at the expected place: only shading there (no hole-shaped "
+                                          "spot nearby and no clean round wall)")
         return out
     if bad:
         if _round_edge(ctx, c_exp, r, k, out):

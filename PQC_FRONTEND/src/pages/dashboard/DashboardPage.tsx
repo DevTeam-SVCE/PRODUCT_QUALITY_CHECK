@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowRight, FolderOpen, ScanLine } from 'lucide-react';
 import { useAppTranslation } from '../../i18n/LanguageContext';
-import { inspectionProvider } from '../../data/providers/inspectionProvider';
-import type { InspectionHistoryRecord } from '../../types/inspection';
+import { describeApiError, getHealthReady, listInspections } from '../../api/pqcApi';
 
 const FlangeViewport3D = lazy(() =>
   import('../../components/3d/FlangeViewport3D').then((m) => ({
@@ -22,19 +21,29 @@ const FlangeViewport3D = lazy(() =>
  */
 export const DashboardPage: React.FC = () => {
   const { t, preferences, effectiveReducedMotion } = useAppTranslation();
-  const [records, setRecords] = useState<InspectionHistoryRecord[]>([]);
+  const [totalInspections, setTotalInspections] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [backendStatus, setBackendStatus] = useState<string>('checking…');
 
   useEffect(() => {
-    let active = true;
-    inspectionProvider.listHistoryRecords().then((res) => {
-      if (!active) return;
-      setRecords(res.data ?? []);
-      setLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
+    const controller = new AbortController();
+    // GET /api/v1/inspections?limit=1 → total
+    listInspections({ limit: 1 }, controller.signal)
+      .then((res) => setTotalInspections(res.total))
+      .catch((err) => {
+        if (!controller.signal.aborted) setListError(describeApiError(err));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoaded(true);
+      });
+    // GET /health/ready
+    getHealthReady(controller.signal)
+      .then((res) => setBackendStatus(`ready · database ${res.checks.database}`))
+      .catch((err) => {
+        if (!controller.signal.aborted) setBackendStatus(`not ready · ${describeApiError(err)}`);
+      });
+    return () => controller.abort();
   }, []);
 
   const enterProps = (delay: number) =>
@@ -91,11 +100,11 @@ export const DashboardPage: React.FC = () => {
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-[#647586] border-t border-[#DCE3E8] pt-4">
               <span className="rounded bg-[#F2F5F7] px-2.5 py-1 font-medium text-[#17232D]">
-                1. .step / .stp
+                1. JPG / PNG
               </span>
               <span aria-hidden="true">→</span>
               <span className="rounded bg-[#F2F5F7] px-2.5 py-1 font-medium text-[#17232D]">
-                2. JPG / PNG
+                2. + optional .dxf / .json drawing
               </span>
               <span aria-hidden="true">→</span>
               <span className="rounded bg-[#F2F5F7] px-2.5 py-1 font-medium text-[#17232D]">
@@ -108,9 +117,14 @@ export const DashboardPage: React.FC = () => {
             {...enterProps(0.12)}
             className="rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-6"
           >
+            <p className="mb-4 text-xs text-[#647586]">
+              Backend: <span className="font-mono text-[#17232D]">{backendStatus}</span>
+            </p>
             {!loaded ? (
               <p className="text-sm text-[#647586]">...</p>
-            ) : records.length === 0 ? (
+            ) : listError ? (
+              <p role="alert" className="text-sm text-[#DC5454]">{listError}</p>
+            ) : totalInspections === 0 ? (
               <div className="flex flex-col items-start gap-3">
                 <div className="rounded-lg bg-[#E9EFF2] p-2.5 text-[#647586]">
                   <FolderOpen className="h-5 w-5" aria-hidden="true" />
@@ -139,8 +153,7 @@ export const DashboardPage: React.FC = () => {
                     {t.nav.historyReports}
                   </h2>
                   <p className="mt-1 text-sm text-[#455563]">
-                    {records.length}{' '}
-                    {records.some((r) => r.isDemoData) ? '(DEMO DATA)' : ''}
+                    {totalInspections} inspection{totalInspections === 1 ? '' : 's'} stored
                   </p>
                 </div>
                 <Link

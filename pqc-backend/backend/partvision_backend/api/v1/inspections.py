@@ -1,5 +1,6 @@
 """Inspection submission and source file validation."""
 import asyncio
+import dataclasses
 import hashlib
 import json
 import logging
@@ -17,6 +18,8 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import select
 
+from ... import qc
+from ...capture_sessions import get_capture_manager
 from ...db.models import File, Inspection, InspectionFeatureResult
 from ...db.session import get_session_factory
 from ...processing_service import (
@@ -24,6 +27,7 @@ from ...processing_service import (
     ProcessingFailureCode,
     ProcessingSuccess,
     cleanup_processing_staging,
+    measurement_rows,
     process_inspection,
 )
 from ...settings import Settings, get_settings
@@ -55,6 +59,11 @@ MEDIA_TYPES = {
     ".step": "model/step",
     ".stp": "model/step",
 }
+# STEP/STP is not accepted for inspections: the projected 2D view is guessed and a STEP file carries no approved
+# tolerances. It returns through the parts library (Phase 1) with an explicit view and tolerance reference.
+UNSUPPORTED_DRAWING_EXTENSIONS = {".step", ".stp"}
+_UUID_TEXT = re.compile(r"^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$")
+_CAPTURE_ID_TEXT = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 DXF_BINARY_SIGNATURE = b"AutoCAD Binary DXF\r\n\x1a\x00"
 
 
@@ -369,7 +378,8 @@ def _publish_artifacts(storage: FileStorage, inspection_id: uuid.UUID, token: uu
 
 
 def _persist_completed(factory, inspection_id: uuid.UUID, outcome: ProcessingSuccess,
-                       artifact_files: list[File]) -> bool | None:
+                       artifact_files: list[File], verdict: dict | None = None,
+                       scale: dict | None = None) -> bool | None:
     storage_keys = {item.storage_key for item in artifact_files}
     try:
         with factory.begin() as session:
@@ -377,7 +387,10 @@ def _persist_completed(factory, inspection_id: uuid.UUID, outcome: ProcessingSuc
             if inspection is None or inspection.status != "PROCESSING":
                 raise SQLAlchemyError("The inspection is not in PROCESSING state.")
             inspection.status = "COMPLETED"
-            inspection.result_status = outcome.result_status
+            inspection.result_status = verdict["verdict"] if verdict else None
+            inspection.verdict_rule_version = verdict["rule_version"] if verdict else None
+            inspection.verdict_details = {"verdict": verdict, "scale": scale} if verdict else None
+            inspection.scale_source = scale["source"] if scale else None
             inspection.profile = outcome.profile or inspection.profile
             inspection.summary = outcome.summary
             inspection.completed_at = datetime.now(timezone.utc)
@@ -394,6 +407,13 @@ def _persist_completed(factory, inspection_id: uuid.UUID, outcome: ProcessingSuc
                     nominal_y=row.get("nominal_y"),
                     measured_x=row.get("measured_x"),
                     measured_y=row.get("measured_y"),
+                    dimension_check=row.get("dimension_check"),
+                    position_dev_mm=row.get("position_dev_mm"),
+                    diameter_dev_mm=row.get("diameter_dev_mm"),
+                    tol_mm=row.get("tol_mm"),
+                    pos_tol_mm=row.get("pos_tol_mm"),
+                    tol_source=row.get("tol_source"),
+                    qc_status=row.get("qc_status"),
                     details=row.get("details"),
                 )
                 for row in outcome.measurements
@@ -424,6 +444,20 @@ def _inspection_file_metadata(factory, inspection_id: uuid.UUID) -> list[Inspect
             )
             for item in files
         ]
+
+
+def _find_client_request(request_uuid: uuid.UUID) -> uuid.UUID | None:
+    factory = get_session_factory()
+    with factory() as session:
+        return session.scalar(select(Inspection.id).where(Inspection.client_request_id == request_uuid))
+
+
+def public_verdict(verdict: dict | None) -> dict | None:
+    """The verdict object returned by the API (per-feature QC statuses are on the measurement rows)."""
+    if not verdict:
+        return None
+    return {k: verdict.get(k) for k in ("verdict", "rule_version", "reasons", "feature_counts", "alignment",
+                                        "required_features")}
 
 
 def _api_error_for_processing_failure(failure: ProcessingFailure) -> APIError:
@@ -463,7 +497,8 @@ def _api_error_for_processing_failure(failure: ProcessingFailure) -> APIError:
     ),
     responses={
         413: {"model": ErrorResponse, "description": "An upload exceeds its configured size limit."},
-        415: {"model": ErrorResponse, "description": "A file extension is unsupported."},
+        409: {"model": ErrorResponse, "description": "client_request_id was already used (DUPLICATE_SUBMISSION)."},
+        415: {"model": ErrorResponse, "description": "A file extension is unsupported (STEP/STP: STEP_NOT_SUPPORTED)."},
         422: {"model": ErrorResponse, "description": "A file or options value failed validation."},
         429: {"model": ErrorResponse, "description": "The configured processing concurrency limit is reached."},
         503: {"model": ErrorResponse, "description": "An optional engine dependency is unavailable."},
@@ -473,8 +508,18 @@ def _api_error_for_processing_failure(failure: ProcessingFailure) -> APIError:
 )
 async def submit_inspection(
     image: UploadFile | None = FormFile(default=None, description="Required JPEG or PNG inspection image."),
-    drawing: UploadFile | None = FormFile(default=None, description="Optional DXF, JSON, STEP, or STP drawing."),
+    drawing: UploadFile | None = FormFile(default=None, description="Optional DXF or JSON drawing (STEP/STP is rejected)."),
     options: str | None = Form(default=None, description="Optional JSON string matching InspectionOptions."),
+    client_request_id: str | None = Form(
+        default=None,
+        description="Optional client-generated UUID. If the response is lost, the client finds this inspection with "
+                    "GET /inspections?client_request_id=...; reusing it returns 409 DUPLICATE_SUBMISSION.",
+    ),
+    capture_session_id: str | None = Form(
+        default=None, description="Reference-frame capture session whose capture is the uploaded image."),
+    capture_id: str | None = Form(
+        default=None, description="Capture id: the image must be that capture's rectified image (byte-identical) "
+                                  "for its calibration to count as capture_calibration."),
     settings: Settings = Depends(get_settings),
     storage: FileStorage = Depends(get_storage),
     admission: threading.BoundedSemaphore = Depends(get_inspection_semaphore),
@@ -482,9 +527,38 @@ async def submit_inspection(
     """Run one bounded inspection request synchronously and persist its result."""
     if image is None:
         raise APIError(422, "IMAGE_REQUIRED", "The image field is required.")
+    if drawing is not None:
+        drawing_extension = Path((drawing.filename or "").replace("\\", "/")).suffix.lower()
+        if drawing_extension in UNSUPPORTED_DRAWING_EXTENSIONS:
+            raise APIError(
+                415, "STEP_NOT_SUPPORTED",
+                "STEP/STP drawings are not supported for inspection yet. Upload the drawing as DXF or as a JSON "
+                "spec; STEP will return through the parts library with an explicit view and tolerance reference.",
+            )
     parsed_options = _parse_options(options)
     if parsed_options.profile == "drawing" and drawing is None:
         raise APIError(422, "INVALID_OPTIONS", "profile='drawing' requires a drawing file.")
+    if parsed_options.profile == "inspect" and drawing is not None:
+        raise APIError(
+            422, "INVALID_OPTIONS",
+            "profile='inspect' is photo-only and would ignore the drawing; remove the drawing or use 'auto'/'drawing'.",
+        )
+    request_uuid = None
+    if client_request_id is not None:
+        if not _UUID_TEXT.match(client_request_id.strip()):
+            raise APIError(422, "INVALID_CLIENT_REQUEST_ID", "client_request_id must be a UUID.")
+        request_uuid = uuid.UUID(client_request_id.strip())
+    if (capture_session_id is None) != (capture_id is None) or any(
+            value is not None and not _CAPTURE_ID_TEXT.match(value) for value in (capture_session_id, capture_id)):
+        raise APIError(422, "INVALID_CAPTURE_REFERENCE",
+                       "capture_session_id and capture_id must be given together as plain identifiers.")
+    if request_uuid is not None:
+        existing = await asyncio.to_thread(_find_client_request, request_uuid)
+        if existing is not None:
+            raise APIError(
+                409, "DUPLICATE_SUBMISSION",
+                f"An inspection was already submitted with this client_request_id: {existing}.",
+            )
     if not admission.acquire(blocking=False):
         raise APIError(429, "INSPECTION_CAPACITY_REACHED", "Inspection processing capacity is currently full.")
 
@@ -520,12 +594,26 @@ async def submit_inspection(
             )
             stored.append(drawing_upload)
 
+        # Scale source: a capture counts only if the uploaded image is exactly that capture's rectified image.
+        capture_evidence = capture_reference = None
+        if capture_id is not None:
+            evidence, reason = get_capture_manager().verify_capture(capture_session_id, capture_id, image_upload.sha256)
+            capture_evidence = evidence.as_dict() if evidence is not None else None
+            capture_reference = {"session_id": capture_session_id, "capture_id": capture_id, "reason": reason}
+        engine_options = parsed_options.model_dump(exclude_unset=True)
+        engine_mm_per_px, scale_info = qc.resolve_scale(
+            engine_options, drawing_upload is not None, capture_evidence, capture_reference)
+        if engine_mm_per_px is not None:
+            engine_options["mm_per_px"] = engine_mm_per_px
+
         started_at = datetime.now(timezone.utc)
         inspection = Inspection(
             id=inspection_id,
             status="PROCESSING",
             profile=parsed_options.profile,
-            options=parsed_options.model_dump(exclude_unset=True),
+            options=engine_options,
+            scale_source=scale_info["source"],
+            client_request_id=request_uuid,
             started_at=started_at,
         )
         source_files = [
@@ -579,7 +667,7 @@ async def submit_inspection(
         outcome = await process_inspection(
             image_upload.path,
             drawing_upload.path if drawing_upload else None,
-            parsed_options.model_dump(exclude_unset=True),
+            engine_options,
             processing_root,
             timeout_seconds=settings.inspection_timeout_seconds,
             max_artifact_bytes=settings.max_artifact_bytes,
@@ -595,13 +683,22 @@ async def submit_inspection(
         if not isinstance(outcome, ProcessingSuccess):
             raise RuntimeError("The processing service returned an unsupported outcome.")
 
+        # Overall QC verdict: computed here, by the backend, from the engine's evidence and the scale source.
+        scale = qc.finish_scale(scale_info, outcome.report)
+        verdict = qc.evaluate(outcome.report, has_drawing=drawing_upload is not None, scale=scale)
+        outcome = dataclasses.replace(
+            outcome,
+            result_status=verdict["verdict"],
+            measurements=measurement_rows(outcome.report, qc_features=verdict["features"]),
+        )
+
         artifact_token = uuid.uuid4()
         artifact_files = await asyncio.to_thread(
             _publish_artifacts, storage, inspection_id, artifact_token, outcome,
         )
         artifacts_published = True
         completed = await asyncio.to_thread(
-            _persist_completed, factory, inspection_id, outcome, artifact_files,
+            _persist_completed, factory, inspection_id, outcome, artifact_files, verdict, scale,
         )
         if completed is not True:
             if completed is False:
@@ -638,6 +735,8 @@ async def submit_inspection(
             status="COMPLETED",
             profile=outcome.profile,
             result_status=outcome.result_status,
+            verdict=public_verdict(verdict),
+            scale=scale,
             summary=outcome.summary,
             report=report,
             measurements=measurement_items,

@@ -95,6 +95,45 @@ def _send_child_result(connection, result: dict) -> None:
         connection.close()
 
 
+def assess_alignment(image_path: str, drawing_path: str, data: dict) -> dict:
+    """Is the drawing reliably aligned onto this photo? Uses the engine's own drawing-match acceptance rule
+    (partvision.matching: match score, share of the drawing's features found, share of the part's holes the
+    drawing explains; thresholds in config "matching", established on the matching benchmark) instead of new
+    thresholds. Never raises: a failed assessment is reported as not reliable."""
+    try:
+        from types import SimpleNamespace
+
+        from partvision import drawing as dwg
+        from partvision import matching
+        from partvision.config import C
+
+        model = dwg.load(drawing_path)[0]
+        coverage = matching.hole_coverage(image_path, data, model)
+        score, parts = matching.match_score(data, coverage)
+        parts = {k: float(v) for k, v in parts.items()}
+        candidate = SimpleNamespace(score=float(score), parts={
+            **parts, "photo_holes_on_part": int(coverage[1]), "explained_by_drawing": int(coverage[2])})
+        failed = matching.rejections(candidate)
+        k = C["matching"]
+        return {
+            "evaluated": True,
+            "reliable": not failed,
+            "score": float(score),
+            "parts": parts,
+            "photo_holes_on_part": int(coverage[1]),
+            "explained_by_drawing": int(coverage[2]),
+            "failed_criteria": failed,
+            "criteria": {
+                "rule": "partvision.matching acceptance (matching benchmark)",
+                "min_match_score": k["min_match_score"],
+                "min_detected_fraction": k["min_detected_fraction"],
+                "min_hole_coverage": k["min_hole_coverage"],
+            },
+        }
+    except BaseException as exc:  # noqa: BLE001 - the inspection must not fail because the assessment did
+        return {"evaluated": False, "reliable": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
+
+
 def engine_child_entry(
     image_path: str,
     drawing_path: str | None,
@@ -107,6 +146,9 @@ def engine_child_entry(
         from partvision.api import inspect
 
         report = inspect(image_path, drawing=drawing_path, **options)
+        if drawing_path is not None and isinstance(report.data.get("drawing"), dict):
+            # report.write() serialises the engine context, so the assessment goes into ctx.data
+            report.ctx.data["alignment_assessment"] = assess_alignment(image_path, drawing_path, report.data)
         paths = report.write(output_dir, name="inspection")
         result = {
             "ok": True,
@@ -208,12 +250,15 @@ def clean_report(value):
     return value
 
 
-def measurement_rows(report: dict, _inspection_id=None) -> list[dict]:
+def measurement_rows(report: dict, _inspection_id=None, qc_features: list[dict] | None = None) -> list[dict]:
+    """One row per engine drawing result. Values are the engine's own (drawing mm); qc_features (qc.evaluate)
+    adds the backend's per-feature QC status. Nothing is derived or converted here."""
     drawing = report.get("drawing")
     results = drawing.get("results", []) if isinstance(drawing, dict) else []
     if not isinstance(results, list):
         raise ValueError("The engine drawing results have an invalid structure.")
     output = []
+    qc_by_id = {f.get("feature_id"): f for f in (qc_features or []) if isinstance(f, dict)}
 
     def finite_number(value):
         return float(value) if isinstance(value, (int, float)) and math.isfinite(value) else None
@@ -227,6 +272,13 @@ def measurement_rows(report: dict, _inspection_id=None) -> list[dict]:
             continue
         nominal = result.get("nominal") if isinstance(result.get("nominal"), dict) else {}
         measured = result.get("measured") if isinstance(result.get("measured"), dict) else {}
+        qc_feature = qc_by_id.get(feature_id, {})
+        details = clean_report(result)
+        if qc_feature:
+            details["tolerance_source"] = qc_feature.get("tolerance_source")
+            details["qc_status"] = qc_feature.get("qc_status")
+            details["qc_reason"] = qc_feature.get("reason")
+        dimension_check = result.get("dimension_check")
         output.append({
             "feature_id": feature_id[:64],
             "kind": result.get("kind"),
@@ -237,7 +289,14 @@ def measurement_rows(report: dict, _inspection_id=None) -> list[dict]:
             "nominal_y": finite_number(nominal.get("y")),
             "measured_x": finite_number(measured.get("x")),
             "measured_y": finite_number(measured.get("y")),
-            "details": clean_report(result),
+            "dimension_check": dimension_check[:64] if isinstance(dimension_check, str) else None,
+            "position_dev_mm": finite_number(result.get("position_dev_mm")),
+            "diameter_dev_mm": finite_number(result.get("diameter_dev_mm")),
+            "tol_mm": finite_number(result.get("tol_mm")),
+            "pos_tol_mm": finite_number(result.get("pos_tol_mm")),
+            "tol_source": qc_feature.get("tolerance_source"),
+            "qc_status": qc_feature.get("qc_status"),
+            "details": details,
         })
     return output
 
@@ -510,7 +569,9 @@ def _process_spawned(
         return ProcessingSuccess(
             report=report,
             profile=report.get("profile") if isinstance(report.get("profile"), str) else None,
-            result_status=report.get("result_status") if isinstance(report.get("result_status"), str) else None,
+            # The overall QC verdict is computed by the backend (qc.py) after the scale source is known; an
+            # engine-provided result_status is never trusted.
+            result_status=None,
             summary=summary,
             measurements=measurement_rows(report),
             artifacts=artifacts,

@@ -1,7 +1,6 @@
 import type {
   CoreFeatureStatus,
   LanguageCode,
-  OverallVerdict,
 } from '../types/inspection';
 
 export interface TranslationDictionary {
@@ -258,7 +257,8 @@ export interface TranslationDictionary {
     demoSectionDesc: string;
   };
   statuses: Record<CoreFeatureStatus | 'UNKNOWN', string>;
-  verdicts: Record<OverallVerdict, string>;
+  /** Labels of the backend's QC verdicts (result_status) and of inspections without one. */
+  verdicts: Record<'PASS' | 'REJECT' | 'NEEDS_REVIEW' | 'DETECTION_ONLY' | 'NOT_EVALUATED', string>;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
@@ -281,7 +281,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     publicSite: {
       heroHeading: 'Know whether your parts meet the requirements.',
       heroSupport:
-        'Use a STEP model as the reference, capture the physical part and review the inspection results in one place.',
+        'Use a DXF or JSON drawing as the reference, capture the physical part and review the inspection results in one place.',
       startInspection: 'Start Inspection',
       heroViewportCaption:
         'Interactive 3D showcase derived from machined circular housing geometry (illustrative depth proportions)',
@@ -391,11 +391,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     dashboard: {
       title: 'Inspection Workspace',
-      subtitle: 'Prepare a STEP reference model and capture physical parts for quality verification.',
+      subtitle: 'Capture physical parts and check them against their DXF or JSON drawing.',
       primaryAction: 'Inspect Part',
       nextStepTitle: 'Next Step',
       nextStepBody:
-        'Start a sequential inspection by uploading your .step or .stp reference file first, then capturing or uploading a photograph of the physical part.',
+        'Capture or upload a photograph of the part, optionally with its DXF or JSON drawing. Without a drawing the result is DETECTION ONLY.',
       emptyTitle: 'No inspection records loaded',
       emptyBody:
         'Completed inspections will appear in History & Reports once the inspection backend is connected or a demonstration result is loaded.',
@@ -406,7 +406,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     inspection: {
       pageHeading: 'Start an Inspection',
       pageSupport:
-        'Capture or upload your part image directly above, or scroll down to choose your STEP reference model.',
+        'Capture or upload your part image directly above, or scroll down to choose its DXF or JSON drawing (STEP is not supported yet).',
       stage1Indicator: '1. Upload STEP Model',
       stage2Indicator: '2. Capture Part Image',
       stage3Indicator: '3. Inspection Processing',
@@ -429,7 +429,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
         'DXF files are not accepted in this workflow. Please select a 3D .step or .stp reference file.',
       stage1ErrorFormat:
         'Unsupported file format. Only .step and .stp reference models are accepted.',
-      stage1ErrorEmpty: 'The selected file is empty (0 bytes). Please choose a valid STEP model.',
+      stage1ErrorEmpty: 'The selected file is empty (0 bytes). Please choose a valid DXF or JSON drawing.',
       stage1ErrorTooLarge: 'The selected file exceeds the 100 MB frontend validation limit.',
       stage1ErrorGeneric: 'Upload could not be completed. Please try again.',
       stepReadyBadge: 'STEP model ready',
@@ -567,9 +567,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       UNKNOWN: 'UNKNOWN',
     },
     verdicts: {
-      PERFECT: 'PERFECT',
-      'NOT CONFIRMED': 'NOT CONFIRMED',
-      MISMATCH: 'MISMATCH',
+      PASS: 'PASS',
+      REJECT: 'REJECT',
+      NEEDS_REVIEW: 'NEEDS REVIEW',
+      DETECTION_ONLY: 'DETECTION ONLY',
+      NOT_EVALUATED: 'NOT EVALUATED',
     },
   },
   kn: {
@@ -591,7 +593,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     publicSite: {
       heroHeading: 'ನಿಮ್ಮ ಭಾಗಗಳು ಗುಣಮಟ್ಟದ ಮಾನದಂಡಗಳಿಗೆ ಸರಿಹೊಂದುತ್ತವೆಯೇ ಎಂದು ತಿಳಿಯಿರಿ.',
       heroSupport:
-        'STEP ಮಾದರಿಯನ್ನು ಉಲ್ಲೇಖವಾಗಿ ಬಳಸಿ, ಭೌತಿಕ ಭಾಗದ ಚಿತ್ರವನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ ಮತ್ತು ಪರಿಶೀಲನಾ ಫಲಿತಾಂಶಗಳನ್ನು ಒಂದೇ ಸ್ಥಳದಲ್ಲಿ ನೋಡಿ.',
+        'Use a DXF or JSON drawing as the reference, capture the physical part and review the inspection results in one place.',
       startInspection: 'ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭಿಸಿ',
       heroViewportCaption:
         'ಯಂತ್ರೀಕೃತ ವೃತ್ತಾಕಾರದ ಹೌಸಿಂಗ್ ಜ್ಯಾಮಿತಿಯಿಂದ ರಚಿಸಲಾದ ಸಂವಾದಾತ್ಮಕ 3D ಪ್ರದರ್ಶನ',
@@ -699,11 +701,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     dashboard: {
       title: 'ಪರಿಶೀಲನಾ ಕಾರ್ಯಕ್ಷೇತ್ರ',
-      subtitle: 'ಗುಣಮಟ್ಟ ಪರಿಶೀಲನೆಗಾಗಿ STEP ಉಲ್ಲೇಖ ಮಾದರಿಯನ್ನು ಸಿದ್ಧಪಡಿಸಿ ಮತ್ತು ಭಾಗದ ಚಿತ್ರವನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ.',
+      subtitle: 'Capture physical parts and check them against their DXF or JSON drawing.',
       primaryAction: 'ಭಾಗ ಪರಿಶೀಲಿಸಿ',
       nextStepTitle: 'ಮುಂದಿನ ಹಂತ',
       nextStepBody:
-        'ಮೊದಲು .step ಅಥವಾ .stp ಉಲ್ಲೇಖ ಫೈಲ್ ಅನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ, ನಂತರ ಭೌತಿಕ ಭಾಗದ ಫೋಟೋ ಸೆರೆಹಿಡಿಯಿರಿ.',
+        'Capture or upload a photograph of the part, optionally with its DXF or JSON drawing. Without a drawing the result is DETECTION ONLY.',
       emptyTitle: 'ಯಾವುದೇ ಪರಿಶೀಲನಾ ದಾಖಲೆಗಳಿಲ್ಲ',
       emptyBody:
         'ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕಗೊಂಡ ನಂತರ ಅಥವಾ ಉದಾಹರಣೆ ಫಲಿತಾಂಶ ಲೋಡ್ ಆದ ನಂತರ ದಾಖಲೆಗಳು ಇತಿಹಾಸ ಮತ್ತು ವರದಿಗಳಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
@@ -714,7 +716,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     inspection: {
       pageHeading: 'ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭಿಸಿ',
       pageSupport:
-        'ಮೇಲೆ ನೇರವಾಗಿ ಭಾಗದ ಚಿತ್ರವನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ ಅಥವಾ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ, ಅಥವಾ STEP ಮಾದರಿ ಆಯ್ಕೆಮಾಡಲು ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಿ.',
+        'Capture or upload your part image directly above, or scroll down to choose its DXF or JSON drawing (STEP is not supported yet).',
       stage1Indicator: '1. STEP ಮಾದರಿ ಅಪ್‌ಲೋಡ್',
       stage2Indicator: '2. ಭಾಗದ ಚಿತ್ರ ಸೆರೆಹಿಡಿಯಿರಿ',
       stage3Indicator: '3. ಪರಿಶೀಲನಾ ಪ್ರಕ್ರಿಯೆ',
@@ -736,7 +738,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       stage1ErrorDxf:
         'ಈ ಕಾರ್ಯವಿಧಾನದಲ್ಲಿ DXF ಫೈಲ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಲಾಗುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು .step ಅಥವಾ .stp ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ.',
       stage1ErrorFormat: 'ಬೆಂಬಲಿತವಲ್ಲದ ಫೈಲ್ ಫಾರ್ಮ್ಯಾಟ್. .step ಮತ್ತು .stp ಮಾತ್ರ ಸ್ವೀಕರಿಸಲಾಗುತ್ತದೆ.',
-      stage1ErrorEmpty: 'ಆಯ್ಕೆಮಾಡಿದ ಫೈಲ್ ಖಾಲಿಯಾಗಿದೆ (0 ಬೈಟ್‌ಗಳು).',
+      stage1ErrorEmpty: 'The selected file is empty (0 bytes). Please choose a valid DXF or JSON drawing.',
       stage1ErrorTooLarge: 'ಆಯ್ಕೆಮಾಡಿದ ಫೈಲ್ 100 MB ಮಿತಿಯನ್ನು ಮೀರಿದೆ.',
       stage1ErrorGeneric: 'ಅಪ್‌ಲೋಡ್ ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
       stepReadyBadge: 'STEP ಮಾದರಿ ಸಿದ್ಧವಾಗಿದೆ',
@@ -870,9 +872,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       UNKNOWN: 'ತಿಳಿದಿಲ್ಲ (UNKNOWN)',
     },
     verdicts: {
-      PERFECT: 'ಪರಿಪೂರ್ಣ (PERFECT)',
-      'NOT CONFIRMED': 'ದೃಢೀಕರಿಸಿಲ್ಲ',
-      MISMATCH: 'ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ',
+      PASS: 'PASS',
+      REJECT: 'REJECT',
+      NEEDS_REVIEW: 'NEEDS REVIEW',
+      DETECTION_ONLY: 'DETECTION ONLY',
+      NOT_EVALUATED: 'NOT EVALUATED',
     },
   },
   hi: {
@@ -894,7 +898,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     publicSite: {
       heroHeading: 'जानें कि आपके पुर्जे आवश्यकताओं को पूरा करते हैं या नहीं।',
       heroSupport:
-        'STEP मॉडल को संदर्भ के रूप में उपयोग करें, वास्तविक पुर्जे की तस्वीर लें और एक ही स्थान पर निरीक्षण परिणाम देखें।',
+        'Use a DXF or JSON drawing as the reference, capture the physical part and review the inspection results in one place.',
       startInspection: 'निरीक्षण शुरू करें',
       heroViewportCaption:
         'मशीनीकृत गोलाकार हाउसिंग ज्यामिति पर आधारित इंटरैक्टिव 3D प्रदर्शन',
@@ -1002,11 +1006,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     dashboard: {
       title: 'निरीक्षण कार्यक्षेत्र',
-      subtitle: 'गुणवत्ता सत्यापन के लिए STEP संदर्भ मॉडल तैयार करें और पुर्जे की छवि कैप्चर करें।',
+      subtitle: 'Capture physical parts and check them against their DXF or JSON drawing.',
       primaryAction: 'पुर्जा जांचें',
       nextStepTitle: 'अगला चरण',
       nextStepBody:
-        'पहले अपनी .step या .stp संदर्भ फ़ाइल अपलोड करके क्रमिक निरीक्षण शुरू करें, फिर वास्तविक पुर्जे की तस्वीर लें।',
+        'Capture or upload a photograph of the part, optionally with its DXF or JSON drawing. Without a drawing the result is DETECTION ONLY.',
       emptyTitle: 'कोई निरीक्षण रिकॉर्ड लोड नहीं है',
       emptyBody:
         'बैकएंड जुड़ने या नमूना परिणाम लोड करने के बाद पूर्ण निरीक्षण इतिहास और रिपोर्ट में दिखाई देंगे।',
@@ -1017,7 +1021,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     inspection: {
       pageHeading: 'निरीक्षण शुरू करें',
       pageSupport:
-        'ऊपर सीधे पुर्जे की छवि कैप्चर या अपलोड करें, या अपना STEP संदर्भ मॉडल चुनने के लिए नीचे स्क्रॉल करें।',
+        'Capture or upload your part image directly above, or scroll down to choose its DXF or JSON drawing (STEP is not supported yet).',
       stage1Indicator: '1. STEP मॉडल अपलोड',
       stage2Indicator: '2. पुर्जे की छवि कैप्चर',
       stage3Indicator: '3. निरीक्षण प्रक्रिया',
@@ -1039,7 +1043,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       stage1ErrorDxf:
         'इस कार्यप्रवाह में DXF फ़ाइलें स्वीकार नहीं की जाती हैं। कृपया .step या .stp फ़ाइल चुनें।',
       stage1ErrorFormat: 'असमर्थित फ़ाइल प्रारूप। केवल .step और .stp मॉडल स्वीकार किए जाते हैं।',
-      stage1ErrorEmpty: 'चयनित फ़ाइल खाली है (0 बाइट्स)।',
+      stage1ErrorEmpty: 'The selected file is empty (0 bytes). Please choose a valid DXF or JSON drawing.',
       stage1ErrorTooLarge: 'चयनित फ़ाइल 100 MB सीमा से अधिक है।',
       stage1ErrorGeneric: 'अपलोड पूरा नहीं हो सका। कृपया पुनः प्रयास करें।',
       stepReadyBadge: 'STEP मॉडल तैयार है',
@@ -1173,9 +1177,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       UNKNOWN: 'अज्ञात (UNKNOWN)',
     },
     verdicts: {
-      PERFECT: 'पूर्ण (PERFECT)',
-      'NOT CONFIRMED': 'अपुष्ट',
-      MISMATCH: 'बेमेल (MISMATCH)',
+      PASS: 'PASS',
+      REJECT: 'REJECT',
+      NEEDS_REVIEW: 'NEEDS REVIEW',
+      DETECTION_ONLY: 'DETECTION ONLY',
+      NOT_EVALUATED: 'NOT EVALUATED',
     },
   },
 };

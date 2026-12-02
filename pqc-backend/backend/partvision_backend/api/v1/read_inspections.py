@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ... import qc
 from ...db.models import File, Inspection, InspectionFeatureResult
 from ...db.session import get_db_session
 from ...settings import Settings, get_settings
@@ -44,6 +45,16 @@ def _inspection_or_404(db: Session, inspection_id: UUID) -> Inspection:
     if inspection is None:
         raise APIError(404, "INSPECTION_NOT_FOUND", "The requested inspection was not found.")
     return inspection
+
+
+def _verdict_fields(item: Inspection) -> dict:
+    details = item.verdict_details if isinstance(item.verdict_details, dict) else {}
+    verdict = details.get("verdict") if isinstance(details.get("verdict"), dict) else None
+    public = None
+    if verdict and item.result_status:
+        public = {k: verdict.get(k) for k in ("verdict", "rule_version", "reasons", "feature_counts", "alignment",
+                                              "required_features")}
+    return {"verdict": public, "scale": details.get("scale") if public else None, "scale_source": item.scale_source}
 
 
 def _metadata(item: File) -> InspectionFileMetadata:
@@ -81,7 +92,10 @@ def list_inspections(
     offset: int = Query(default=0, ge=0),
     status: Literal["PROCESSING", "COMPLETED", "FAILED"] | None = None,
     profile: Literal["auto", "inspect", "drawing"] | None = None,
-    result_status: str | None = Query(default=None, max_length=32),
+    result_status: Literal["PASS", "REJECT", "NEEDS_REVIEW", "DETECTION_ONLY", "NOT_EVALUATED"] | None = Query(
+        default=None, description="Stored QC verdict; NOT_EVALUATED = completed inspections without a verdict."),
+    client_request_id: UUID | None = Query(
+        default=None, description="Find the inspection a client submitted (e.g. after a lost response)."),
     db: Session = Depends(get_db_session),
 ) -> InspectionHistoryResponse:
     conditions = []
@@ -89,8 +103,12 @@ def list_inspections(
         conditions.append(Inspection.status == status)
     if profile is not None:
         conditions.append(Inspection.profile == profile)
-    if result_status is not None:
+    if result_status == qc.NOT_EVALUATED:
+        conditions += [Inspection.result_status.is_(None), Inspection.status == "COMPLETED"]
+    elif result_status is not None:
         conditions.append(Inspection.result_status == result_status)
+    if client_request_id is not None:
+        conditions.append(Inspection.client_request_id == client_request_id)
     total = db.scalar(select(func.count()).select_from(Inspection).where(*conditions)) or 0
     rows = db.scalars(
         select(Inspection)
@@ -105,6 +123,7 @@ def list_inspections(
                 inspection_id=row.id,
                 status=row.status,
                 result_status=row.result_status,
+                scale_source=row.scale_source,
                 profile=row.profile,
                 created_at=_utc(row.created_at),
                 started_at=_utc(row.started_at),
@@ -133,6 +152,7 @@ def get_inspection_status(
         inspection_id=item.id,
         status=item.status,
         result_status=item.result_status,
+        **_verdict_fields(item),
         profile=item.profile,
         summary=item.summary,
         created_at=_utc(item.created_at),
@@ -264,9 +284,16 @@ def get_inspection_measurements(
         detail.setdefault("nominal", {
             "x": row.nominal_x, "y": row.nominal_y, "d": row.nominal_size,
         })
-        detail.setdefault("measured", {
-            "x": row.measured_x, "y": row.measured_y, "size": row.measured_size,
-        })
+        if row.measured_x is not None or row.measured_y is not None or row.measured_size is not None:
+            detail["measured"] = {"x": row.measured_x, "y": row.measured_y, "size": row.measured_size}
+        else:
+            detail.pop("measured", None)  # no measured values stored: do not present empty ones
+        for key in ("dimension_check", "position_dev_mm", "diameter_dev_mm", "tol_mm", "pos_tol_mm", "qc_status"):
+            value = getattr(row, key)
+            if value is not None:
+                detail[key] = value
+        if row.tol_source is not None:
+            detail["tolerance_source"] = row.tol_source
         measurements.append(FeatureMeasurement.model_validate(detail))
     encoded_measurements = json.dumps(
         [item.model_dump(mode="json") for item in measurements],
@@ -281,6 +308,7 @@ def get_inspection_measurements(
         )
     return InspectionMeasurementsResponse(
         inspection_id=inspection_id,
+        scale_source=item.scale_source,
         measurements=measurements,
         total=total,
         limit=response_limit,

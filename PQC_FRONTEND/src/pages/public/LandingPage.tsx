@@ -76,7 +76,7 @@ export const LandingPage: React.FC = () => {
                 {...heroEnter(0.24)}
                 className="mt-8 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#DCE3E8] pt-4 text-xs text-[#647586]"
               >
-                <span>STEP (.step / .stp) model reference</span>
+                <span>DXF / JSON drawing reference</span>
                 <span aria-hidden="true">·</span>
                 <span>Camera capture or image upload</span>
                 <span aria-hidden="true">·</span>

@@ -193,7 +193,11 @@ class TestInspectionSubmission(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         result = response.json()
         self.assertEqual(result["status"], "COMPLETED")
-        self.assertEqual(result["result_status"], "ENGINE_RESULT")
+        # the fake engine injects result_status "ENGINE_RESULT": the backend never trusts it; photo-only
+        # inspections are DETECTION_ONLY
+        self.assertEqual(result["result_status"], "DETECTION_ONLY")
+        self.assertEqual(result["verdict"]["verdict"], "DETECTION_ONLY")
+        self.assertEqual(result["scale"]["source"], "none")
         inspection_id = uuid.UUID(result["inspection_id"])
         self.assertEqual(result["status_url"], f"{API_V1_PREFIX}/inspections/{inspection_id}")
         self.assertEqual(result["report_url"], f"{API_V1_PREFIX}/inspections/{inspection_id}/report")
@@ -331,16 +335,28 @@ class TestInspectionSubmission(unittest.TestCase):
             hashlib.sha256(DXF_BYTES).hexdigest(),
         })
 
-    def test_json_and_step_drawing_content_are_accepted(self):
-        for filename, body in (("drawing.json", JSON_DRAWING), ("drawing.stp", STEP_BYTES)):
+    def test_json_drawing_content_is_accepted(self):
+        response = self.post(
+            files={
+                "image": ("part.jpg", JPEG_BYTES, "image/jpeg"),
+                "drawing": ("drawing.json", JSON_DRAWING, "application/octet-stream"),
+            }
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_step_drawings_are_rejected_explicitly_and_never_run_photo_only(self):
+        for filename in ("drawing.stp", "PART.STEP"):
             with self.subTest(filename=filename):
                 response = self.post(
                     files={
                         "image": ("part.jpg", JPEG_BYTES, "image/jpeg"),
-                        "drawing": (filename, body, "application/octet-stream"),
+                        "drawing": (filename, STEP_BYTES, "model/step"),
                     }
                 )
-                self.assertEqual(response.status_code, 200)
+                self.assert_error(response, 415, "STEP_NOT_SUPPORTED")
+                self.assertIn("STEP", response.json()["message"])
+        self.assertEqual(self.inspections(), [])
+        self.assertEqual(self.file_records(), [])
 
     def test_processing_failure_is_persisted_and_dependency_maps_to_503(self):
         async def fail_processing(*_args, **_kwargs):
@@ -354,7 +370,7 @@ class TestInspectionSubmission(unittest.TestCase):
         with mock.patch.object(inspection_routes, "process_inspection", new=fail_processing):
             response = self.post(files={
                 "image": ("part.png", PNG_BYTES, "image/png"),
-                "drawing": ("part.step", STEP_BYTES, "model/step"),
+                "drawing": ("part.json", JSON_DRAWING, "application/json"),
             })
         self.assert_error(response, 503, "INSPECTION_DEPENDENCY_UNAVAILABLE")
         inspection = self.inspections()[0]
