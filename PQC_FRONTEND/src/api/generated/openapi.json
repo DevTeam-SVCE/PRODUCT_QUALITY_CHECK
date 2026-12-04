@@ -409,6 +409,18 @@
             "default": null,
             "title": "Position Dev Mm"
           },
+          "position_tolerance_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position Tolerance Source"
+          },
           "qc_reason": {
             "anyOf": [
               {
@@ -456,6 +468,18 @@
             ],
             "default": null,
             "title": "Shape"
+          },
+          "size_tolerance_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Size Tolerance Source"
           },
           "status": {
             "maxLength": 32,

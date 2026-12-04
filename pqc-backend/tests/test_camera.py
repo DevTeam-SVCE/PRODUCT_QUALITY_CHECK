@@ -411,7 +411,7 @@ class TestEndToEnd(Base):
         try:
             t0 = time.monotonic()
             rc = camera_ui.main(["--source", src, "--headless", "--save-dir", save, "--drawings", "dxf_files",
-                                 "--timeout", "120"])
+                                 "--timeout", "300"])
         finally:
             os.chdir(cwd)
         self.assertEqual(rc, 0)

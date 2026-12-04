@@ -250,6 +250,19 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                 {verdict.required_features && (
                   <p className="mt-1.5 text-[11px] text-[#647586]">Required features: {verdict.required_features}.</p>
                 )}
+                {verdict.feature_counts && Object.keys(verdict.feature_counts).length > 0 && (
+                  <div data-testid="qc-feature-counts" className="mt-3 border-t border-[#DCE3E8] pt-2">
+                    <p className="font-semibold">QC feature counts</p>
+                    <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                      {Object.entries(verdict.feature_counts).map(([status, count]) => (
+                        <div key={status} className="rounded bg-[#FFFFFF] px-2 py-1">
+                          <span className="text-[11px] text-[#647586]">{status}</span>
+                          <p className="font-mono font-semibold tabular-nums">{count}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <p className="text-[#647586]">
@@ -262,11 +275,8 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                 <p>
                   <span className="font-semibold">Scale:</span> {SCALE_LABEL[scale.source]}
                   {scale.mm_per_px != null ? ` · ${scale.mm_per_px.toFixed(5)} mm/px` : ''}
-                  {scale.source === 'capture_calibration'
-                    ? scale.validated
-                      ? ' · validated'
-                      : ' · not validated'
-                    : ''}
+                  {` · ${scale.independent ? 'independent' : 'not independent'}`}
+                  {` · ${scale.validated ? 'validated' : 'not validated'}`}
                 </p>
                 {(scale.issues ?? []).length > 0 && (
                   <ul className="mt-1 list-disc pl-5 text-[#647586]">
@@ -282,7 +292,7 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
 
         {summaryEntries.length > 0 && (
           <div className="mt-5 border-t border-[#DCE3E8] pt-4">
-            <p className="text-[11px] font-medium text-[#647586]">summary</p>
+            <p className="text-[11px] font-medium text-[#647586]">Engine summary (not QC verdict counts)</p>
             <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {summaryEntries.map(([key, value]) => (
                 <div key={key} className="rounded-lg bg-[#F2F5F7] px-3 py-2">
@@ -426,7 +436,7 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                   <th className="py-2 px-1.5 text-right font-medium">position dev (mm)</th>
                   <th className="py-2 px-1.5 text-right font-medium">Ø dev (mm)</th>
                   <th className="py-2 px-1.5 text-right font-medium">tol size / pos (mm)</th>
-                  <th className="py-2 px-1.5 font-medium">tolerance source</th>
+                  <th className="py-2 px-1.5 font-medium">tolerance sources</th>
                   <th className="py-2 pl-2 font-medium">{t.results.colNotes}</th>
                 </tr>
               </thead>
@@ -465,7 +475,9 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                       {m.tol_mm == null && m.pos_tol_mm == null ? '—' : `${num(m.tol_mm, 2)} / ${num(m.pos_tol_mm, 2)}`}
                     </td>
                     <td className="py-2.5 px-1.5 whitespace-nowrap text-[#455563]">
-                      {m.tolerance_source ?? '—'}
+                      <div>Size: {m.size_tolerance_source ?? m.tolerance_source ?? '—'}</div>
+                      <div>Position: {m.position_tolerance_source ?? m.tolerance_source ?? '—'}</div>
+                      <div>QC basis: {m.tolerance_source ?? '—'}</div>
                     </td>
                     <td className="py-2.5 pl-2 text-[#455563] min-w-[100px]">{m.note || '—'}</td>
                   </tr>

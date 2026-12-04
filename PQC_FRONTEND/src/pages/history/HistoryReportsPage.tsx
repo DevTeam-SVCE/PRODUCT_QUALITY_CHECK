@@ -311,7 +311,7 @@ export const HistoryReportsPage: React.FC = () => {
                         <th className="py-2.5 px-3 font-medium">profile</th>
                         <th className="py-2.5 px-3 font-medium">QC verdict</th>
                         <th className="py-2.5 px-3 font-medium">scale</th>
-                        <th className="py-2.5 px-3 font-medium">summary</th>
+                        <th className="py-2.5 px-3 font-medium">engine summary</th>
                         <th className="py-2.5 pl-3" />
                       </tr>
                     </thead>

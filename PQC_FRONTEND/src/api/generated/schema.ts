@@ -65,10 +65,12 @@ export interface FeatureMeasurement {
   note?: string | null;
   pos_tol_mm?: number | null;
   position_dev_mm?: number | null;
+  position_tolerance_source?: string | null;
   qc_reason?: string | null;
   qc_status?: string | null;
   rms_mm?: number | null;
   shape?: string | null;
+  size_tolerance_source?: string | null;
   status: string;
   tol_mm?: number | null;
   tolerance_source?: string | null;

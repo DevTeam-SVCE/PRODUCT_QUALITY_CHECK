@@ -32,9 +32,10 @@ python -m pip install -r requirements-step.txt
 
 ### Database migration
 
-The final schema revision is `0003_synchronous_inspections`. The migration history is preserved:
+The latest schema revision is `0004_qc_verdict_scale`. The migration history is preserved:
 
-`0001_backend_schema` → `0002_inspection_job_leases` → `0003_synchronous_inspections`
+`0001_backend_schema` → `0002_inspection_job_leases` → `0003_synchronous_inspections` →
+`0004_qc_verdict_scale`
 
 Starting from revision 0001, Alembic first runs the historical 0002 migration and then 0003 in the same upgrade
 operation. Migration 0003 refuses to proceed if RUNNING jobs exist; it preserves terminal inspection history,
@@ -52,8 +53,8 @@ Apply migrations only after a separately approved, verified backup:
 alembic -c backend\alembic.ini upgrade head
 ```
 
-The application code and migration files do not apply migrations automatically. No development database migration
-is run as part of this implementation.
+The application code and migration files do not apply migrations automatically. Readiness checks require the
+database to be at the latest migration revision and to contain the model-required tables and columns.
 
 Start only the API:
 

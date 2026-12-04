@@ -19,6 +19,8 @@ from typing import Mapping
 
 from partvision.step_to_dxf import StepConversionError
 
+from . import qc
+
 
 log = logging.getLogger(__name__)
 MAX_CHILD_MESSAGE_BYTES = 64 * 1024
@@ -274,6 +276,8 @@ def measurement_rows(report: dict, _inspection_id=None, qc_features: list[dict] 
         measured = result.get("measured") if isinstance(result.get("measured"), dict) else {}
         qc_feature = qc_by_id.get(feature_id, {})
         details = clean_report(result)
+        details["size_tolerance_source"] = qc.tolerance_source(result.get("tol_source"))
+        details["position_tolerance_source"] = qc.tolerance_source(result.get("pos_tol_source"))
         if qc_feature:
             details["tolerance_source"] = qc_feature.get("tolerance_source")
             details["qc_status"] = qc_feature.get("qc_status")

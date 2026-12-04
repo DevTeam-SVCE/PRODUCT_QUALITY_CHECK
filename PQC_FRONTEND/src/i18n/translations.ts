@@ -344,12 +344,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       techBody1:
         'Every reported measurement pairs nominal dimensions with measured values, signed deviations, and explicit feature states (OK, DETECTED, DEVIATES, MISSING, or NOT MEASURED). When measurement uncertainty or guard-band notes are provided by the backend, they appear directly beside the affected feature.',
       techBody2:
-        'The frontend separates STEP reference handling, camera capture, and result rendering behind typed service adapters so your engineering team can connect the Python inspection backend without rewriting UI screens.',
+        'The workspace submits part photos and optional DXF or JSON drawings to the Python inspection backend through typed API adapters.',
       aboutHeading: 'Purpose & Intended Users',
       aboutBody:
         'PRODUCT QUALITY CHECK is designed for hardware manufacturing companies, production engineers, and quality-control inspectors checking machined flanges, brackets, and sheet-metal assemblies against engineering references.',
       footerNote:
-        'PRODUCT QUALITY CHECK — Standalone frontend prototype. Backend integration pending.',
+        'PRODUCT QUALITY CHECK — Connected to the Python inspection backend.',
       openWorkspace: 'Open Inspection Workspace',
       moreLabel: 'More',
       lessLabel: 'Less',
@@ -398,7 +398,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
         'Capture or upload a photograph of the part, optionally with its DXF or JSON drawing. Without a drawing the result is DETECTION ONLY.',
       emptyTitle: 'No inspection records loaded',
       emptyBody:
-        'Completed inspections will appear in History & Reports once the inspection backend is connected or a demonstration result is loaded.',
+        'No inspections have been submitted yet. Start an inspection to create a record in History & Reports.',
       referencePreviewTitle: 'Reference Showcase Model',
       referencePreviewCaption: 'Circular machined housing · 19 peripheral holes · 3 pocket holes · central bore',
       viewHistoryLink: 'Open History & Reports',
@@ -423,7 +423,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       stage1ReplaceBtn: 'Replace File',
       stage1RemoveBtn: 'Remove',
       stage1CancelBtn: 'Cancel Upload',
-      stage1UploadingMock: 'Simulating STEP reference upload (mock adapter)...',
+      stage1UploadingMock: 'Validating the selected drawing...',
       stage1SuccessMessage: 'STEP model uploaded successfully. You can now capture the part image.',
       stage1ErrorDxf:
         'DXF files are not accepted in this workflow. Please select a 3D .step or .stp reference file.',
@@ -476,10 +476,10 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       backToStepBtn: 'Change STEP File',
       continueBtn: 'Continue to Inspection',
       stage3Heading: 'Inspection Workflow Handoff',
-      stage3Processing: 'Preparing inspection package (mock frontend adapter)...',
+      stage3Processing: 'Submitting inspection to backend...',
       stage3AwaitingTitle: 'Ready for backend inspection',
       stage3AwaitingBody:
-        'Both the STEP reference model and part photograph are validated and packaged. Real measurement extraction and tolerance verdicts require connecting the Python inspection backend.',
+        'Your part photo and optional DXF or JSON drawing are ready. Inspection results and QC verdicts are returned by the connected backend.',
       stage3LoadDemoBtn: 'Preview Sample Result Layout (DEMO DATA)',
       stage3StartAnotherBtn: 'Start Another Inspection',
       stage3BackToImageBtn: 'Back to Image Capture',
@@ -654,12 +654,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       techBody1:
         'ಪ್ರತಿಯೊಂದು ಅಳತೆಯು ನಾಮಮಾತ್ರ ಮೌಲ್ಯ, ಅಳೆದ ಮೌಲ್ಯ, ವ್ಯತ್ಯಾಸ ಮತ್ತು ಸ್ಪಷ್ಟ ಸ್ಥಿತಿಯನ್ನು (OK, DETECTED, DEVIATES, MISSING, NOT MEASURED) ತೋರಿಸುತ್ತದೆ.',
       techBody2:
-        'ಫ್ರಂಟ್‌ಎಂಡ್ ಟೈಪ್ ಮಾಡಿದ ಸೇವಾ ಅಡಾಪ್ಟರ್‌ಗಳ ಮೂಲಕ Python ಬ್ಯಾಕ್‌ಎಂಡ್ ಏಕೀಕರಣಕ್ಕೆ ಸಿದ್ಧವಾಗಿದೆ.',
+        'ಕಾರ್ಯಕ್ಷೇತ್ರವು ಭಾಗದ ಚಿತ್ರ ಮತ್ತು ಐಚ್ಛಿಕ DXF ಅಥವಾ JSON ಡ್ರಾಯಿಂಗ್ ಅನ್ನು ಟೈಪ್ ಮಾಡಿದ API ಅಡಾಪ್ಟರ್‌ಗಳ ಮೂಲಕ Python ಪರಿಶೀಲನಾ ಬ್ಯಾಕ್‌ಎಂಡ್‌ಗೆ ಕಳುಹಿಸುತ್ತದೆ.',
       aboutHeading: 'ಉದ್ದೇಶ ಮತ್ತು ಬಳಕೆದಾರರು',
       aboutBody:
         'PRODUCT QUALITY CHECK ಹಾರ್ಡ್‌ವೇರ್ ತಯಾರಕರು, ಉತ್ಪಾದನಾ ಎಂಜಿನಿಯರ್‌ಗಳು ಮತ್ತು ಗುಣಮಟ್ಟ ನಿಯಂತ್ರಣ ಪರಿಶೀಲಕರಿಗಾಗಿ ನಿರ್ಮಿಸಲಾಗಿದೆ.',
       footerNote:
-        'PRODUCT QUALITY CHECK — ಸ್ವತಂತ್ರ ಫ್ರಂಟ್‌ಎಂಡ್ ಪ್ರೋಟೋಟೈಪ್. ಬ್ಯಾಕ್‌ಎಂಡ್ ಏಕೀಕರಣ ಬಾಕಿ ಇದೆ.',
+        'PRODUCT QUALITY CHECK — Python ಪರಿಶೀಲನಾ ಬ್ಯಾಕ್‌ಎಂಡ್‌ಗೆ ಸಂಪರ್ಕಿಸಲಾಗಿದೆ.',
       openWorkspace: 'ಪರಿಶೀಲನಾ ಕಾರ್ಯಕ್ಷೇತ್ರ ತೆರೆಯಿರಿ',
       moreLabel: 'ಇನ್ನಷ್ಟು',
       lessLabel: 'ಕಡಿಮೆ',
@@ -708,7 +708,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
         'Capture or upload a photograph of the part, optionally with its DXF or JSON drawing. Without a drawing the result is DETECTION ONLY.',
       emptyTitle: 'ಯಾವುದೇ ಪರಿಶೀಲನಾ ದಾಖಲೆಗಳಿಲ್ಲ',
       emptyBody:
-        'ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕಗೊಂಡ ನಂತರ ಅಥವಾ ಉದಾಹರಣೆ ಫಲಿತಾಂಶ ಲೋಡ್ ಆದ ನಂತರ ದಾಖಲೆಗಳು ಇತಿಹಾಸ ಮತ್ತು ವರದಿಗಳಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.',
+        'ಇನ್ನೂ ಯಾವುದೇ ಪರಿಶೀಲನೆಗಳನ್ನು ಸಲ್ಲಿಸಲಾಗಿಲ್ಲ. ಇತಿಹಾಸ ಮತ್ತು ವರದಿಗಳಲ್ಲಿ ದಾಖಲೆಯನ್ನು ರಚಿಸಲು ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭಿಸಿ.',
       referencePreviewTitle: 'ಉಲ್ಲೇಖ ಪ್ರದರ್ಶನ ಮಾದರಿ',
       referencePreviewCaption: 'ವೃತ್ತಾಕಾರದ ಯಂತ್ರೀಕೃತ ಹೌಸಿಂಗ್ · 19 ಹೊರ ರಂಧ್ರಗಳು · 3 ಪಾಕೆಟ್ ರಂಧ್ರಗಳು · ಕೇಂದ್ರ ರಂಧ್ರ',
       viewHistoryLink: 'ಇತಿಹಾಸ ಮತ್ತು ವರದಿಗಳನ್ನು ತೆರೆಯಿರಿ',
@@ -733,7 +733,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       stage1ReplaceBtn: 'ಫೈಲ್ ಬದಲಾಯಿಸಿ',
       stage1RemoveBtn: 'ತೆಗೆದುಹಾಕಿ',
       stage1CancelBtn: 'ಅಪ್‌ಲೋಡ್ ರದ್ದುಗೊಳಿಸಿ',
-      stage1UploadingMock: 'STEP ಮಾದರಿ ಅಪ್‌ಲೋಡ್ ಅನುಕರಿಸಲಾಗುತ್ತಿದೆ (ಮಾಕ್ ಅಡಾಪ್ಟರ್)...',
+      stage1UploadingMock: 'ಆಯ್ಕೆ ಮಾಡಿದ ಡ್ರಾಯಿಂಗ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...',
       stage1SuccessMessage: 'STEP ಮಾದರಿ ಯಶಸ್ವಿಯಾಗಿ ಅಪ್‌ಲೋಡ್ ಆಗಿದೆ. ಈಗ ನೀವು ಭಾಗದ ಚಿತ್ರವನ್ನು ಸೆರೆಹಿಡಿಯಬಹುದು.',
       stage1ErrorDxf:
         'ಈ ಕಾರ್ಯವಿಧಾನದಲ್ಲಿ DXF ಫೈಲ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಲಾಗುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು .step ಅಥವಾ .stp ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ.',
@@ -785,10 +785,10 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       backToStepBtn: 'STEP ಫೈಲ್ ಬದಲಾಯಿಸಿ',
       continueBtn: 'ಪರಿಶೀಲನೆಗೆ ಮುಂದುವರಿಯಿರಿ',
       stage3Heading: 'ಪರಿಶೀಲನಾ ಹಸ್ತಾಂತರ',
-      stage3Processing: 'ಪರಿಶೀಲನಾ ಪ್ಯಾಕೇಜ್ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ (ಮಾಕ್ ಅಡಾಪ್ಟರ್)...',
+      stage3Processing: 'ಪರಿಶೀಲನೆಯನ್ನು ಬ್ಯಾಕ್‌ಎಂಡ್‌ಗೆ ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...',
       stage3AwaitingTitle: 'ಬ್ಯಾಕ್‌ಎಂಡ್ ಪರಿಶೀಲನೆಗೆ ಸಿದ್ಧವಾಗಿದೆ',
       stage3AwaitingBody:
-        'STEP ಉಲ್ಲೇಖ ಮಾದರಿ ಮತ್ತು ಭಾಗದ ಚಿತ್ರ ಎರಡೂ ಪರಿಶೀಲಿಸಲ್ಪಟ್ಟಿವೆ. ನೈಜ ಅಳತೆಗಳಿಗಾಗಿ Python ಬ್ಯಾಕ್‌ಎಂಡ್ ಸಂಪರ್ಕ ಅಗತ್ಯವಿದೆ.',
+        'ಭಾಗದ ಚಿತ್ರ ಮತ್ತು ಐಚ್ಛಿಕ DXF ಅಥವಾ JSON ಡ್ರಾಯಿಂಗ್ ಸಿದ್ಧವಾಗಿವೆ. ಪರಿಶೀಲನಾ ಫಲಿತಾಂಶಗಳು ಮತ್ತು QC ತೀರ್ಮಾನಗಳನ್ನು ಸಂಪರ್ಕಿತ ಬ್ಯಾಕ್‌ಎಂಡ್ ಹಿಂತಿರುಗಿಸುತ್ತದೆ.',
       stage3LoadDemoBtn: 'ಉದಾಹರಣೆ ಫಲಿತಾಂಶ ವಿನ್ಯಾಸ ನೋಡಿ (DEMO DATA)',
       stage3StartAnotherBtn: 'ಇನ್ನೊಂದು ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭಿಸಿ',
       stage3BackToImageBtn: 'ಚಿತ್ರ ಸೆರೆಹಿಡಿಯುವಿಕೆಗೆ ಹಿಂತಿರುಗಿ',
@@ -959,12 +959,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       techBody1:
         'प्रत्येक माप नाममात्र मूल्य, मापा गया मान, विचलन और स्पष्ट स्थिति (OK, DETECTED, DEVIATES, MISSING, या NOT MEASURED) प्रदर्शित करता है।',
       techBody2:
-        'फ्रंटएंड टाइप्ड सर्विस एडॉप्टर के माध्यम से Python बैकएंड एकीकरण के लिए तैयार है।',
+        'कार्यस्थान भाग की छवि और वैकल्पिक DXF या JSON ड्रॉइंग को टाइप किए गए API एडॉप्टर के माध्यम से Python निरीक्षण बैकएंड पर भेजता है।',
       aboutHeading: 'उद्देश्य और उपयोगकर्ता',
       aboutBody:
         'PRODUCT QUALITY CHECK हार्डवेयर निर्माताओं, उत्पादन इंजीनियरों और गुणवत्ता-नियंत्रण निरीक्षकों के लिए बनाया गया है।',
       footerNote:
-        'PRODUCT QUALITY CHECK — स्वतंत्र फ्रंटएंड प्रोटोटाइप। बैकएंड एकीकरण लंबित है।',
+        'PRODUCT QUALITY CHECK — Python निरीक्षण बैकएंड से जुड़ा है।',
       openWorkspace: 'निरीक्षण कार्यक्षेत्र खोलें',
       moreLabel: 'अधिक',
       lessLabel: 'कम',
@@ -1013,7 +1013,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
         'Capture or upload a photograph of the part, optionally with its DXF or JSON drawing. Without a drawing the result is DETECTION ONLY.',
       emptyTitle: 'कोई निरीक्षण रिकॉर्ड लोड नहीं है',
       emptyBody:
-        'बैकएंड जुड़ने या नमूना परिणाम लोड करने के बाद पूर्ण निरीक्षण इतिहास और रिपोर्ट में दिखाई देंगे।',
+        'अभी तक कोई निरीक्षण सबमिट नहीं किया गया है। इतिहास और रिपोर्ट में रिकॉर्ड बनाने के लिए निरीक्षण शुरू करें।',
       referencePreviewTitle: 'संदर्भ प्रदर्शन मॉडल',
       referencePreviewCaption: 'गोलाकार मशीनीकृत हाउसिंग · 19 परिधीय छेद · 3 पॉकेट छेद · केंद्रीय बोर',
       viewHistoryLink: 'इतिहास और रिपोर्ट खोलें',
@@ -1038,7 +1038,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       stage1ReplaceBtn: 'फ़ाइल बदलें',
       stage1RemoveBtn: 'हटाएं',
       stage1CancelBtn: 'अपलोड रद्द करें',
-      stage1UploadingMock: 'STEP संदर्भ अपलोड का अनुकरण हो रहा है (मॉक एडॉप्टर)...',
+      stage1UploadingMock: 'चयनित ड्रॉइंग की जांच हो रही है...',
       stage1SuccessMessage: 'STEP मॉडल सफलतापूर्वक अपलोड हो गया। अब आप पुर्जे की छवि कैप्चर कर सकते हैं।',
       stage1ErrorDxf:
         'इस कार्यप्रवाह में DXF फ़ाइलें स्वीकार नहीं की जाती हैं। कृपया .step या .stp फ़ाइल चुनें।',
@@ -1090,10 +1090,10 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       backToStepBtn: 'STEP फ़ाइल बदलें',
       continueBtn: 'निरीक्षण के लिए आगे बढ़ें',
       stage3Heading: 'निरीक्षण कार्यप्रवाह हैंडऑफ़',
-      stage3Processing: 'निरीक्षण पैकेज तैयार किया जा रहा है (मॉक एडॉप्टर)...',
+      stage3Processing: 'निरीक्षण बैकएंड को सबमिट किया जा रहा है...',
       stage3AwaitingTitle: 'बैकएंड निरीक्षण के लिए तैयार',
       stage3AwaitingBody:
-        'STEP संदर्भ मॉडल और पुर्जे की छवि दोनों सत्यापित हैं। वास्तविक माप और टॉलरेंस परिणामों के लिए Python बैकएंड को जोड़ना आवश्यक है।',
+        'पुर्जे की छवि और वैकल्पिक DXF या JSON ड्रॉइंग तैयार हैं। निरीक्षण के परिणाम और QC निर्णय जुड़ा हुआ बैकएंड लौटाता है।',
       stage3LoadDemoBtn: 'नमूना परिणाम लेआउट देखें (DEMO DATA)',
       stage3StartAnotherBtn: 'एक और निरीक्षण शुरू करें',
       stage3BackToImageBtn: 'छवि कैप्चर पर वापस जाएं',

@@ -155,6 +155,18 @@ class TestVerdictOnRealReports(unittest.TestCase):
         v = self.evaluate(rep)
         self.assertEqual(v["verdict"], qc.NEEDS_REVIEW)  # deviation against a tolerance nobody approved
 
+    def test_unvalidated_capture_cannot_confirm_a_dimensional_defect(self):
+        rep = all_ok(load("photo8"))
+        hole = next(r for r in rep["drawing"]["results"] if r.get("kind") == "hole")
+        hole.update(status="DETECTED", dimension_check="DEVIATES")
+
+        for capture in ({"lens_calibrated": False}, {"manual": True}, {"failing_checks_at_capture": ["tilt"]}):
+            with self.subTest(**capture):
+                verdict = self.evaluate(rep, **capture)
+                self.assertEqual(verdict["verdict"], qc.NEEDS_REVIEW)
+                self.assertNotIn(qc.F_CONFIRMED_DEFECT, verdict["feature_counts"])
+                self.assertEqual(sum(verdict["feature_counts"].values()), len(verdict["features"]))
+
     def test_uncertain_evidence_needs_review(self):
         rep = all_ok(load("photo8"))
         rep["drawing"]["results"][0].update(status="DEVIATES", dimension_check="UNCERTAIN")

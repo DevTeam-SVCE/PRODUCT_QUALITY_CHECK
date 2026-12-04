@@ -224,6 +224,8 @@ class FeatureMeasurement(BaseModel):
     note: str | None = None
     tol_mm: float | None = None
     pos_tol_mm: float | None = None
+    size_tolerance_source: str | None = None
+    position_tolerance_source: str | None = None
     tolerance_source: str | None = None
     qc_status: str | None = None
     qc_reason: str | None = None

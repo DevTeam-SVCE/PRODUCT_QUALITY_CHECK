@@ -68,6 +68,7 @@ class TestQcApi(unittest.TestCase):
         app.dependency_overrides[get_storage] = lambda: self.storage
         app.dependency_overrides[get_settings] = lambda: self.settings
         app.state.inspection_semaphore = threading.BoundedSemaphore(2)
+        self.tolerance_source_override = None
         for patcher in (mock.patch.object(inspection_routes, "process_inspection", new=self.fake_engine),
                         mock.patch.object(inspection_routes, "get_session_factory", return_value=self.factory)):
             patcher.start()
@@ -83,6 +84,12 @@ class TestQcApi(unittest.TestCase):
         staging = Path(tempfile.mkdtemp(prefix="qc-api-", dir=staging_root))
         if drawing_path:
             report = json.loads((FIXTURES / f"{self.fixture}.json").read_text())
+            if self.tolerance_source_override:
+                feature = next(result for result in report["drawing"]["results"] if result["id"] == "H1")
+                feature.update(
+                    tol_source=self.tolerance_source_override[0],
+                    pos_tol_source=self.tolerance_source_override[1],
+                )
         else:
             report = {"profile": "inspect", "dims_px": {"outer_d": 812.5}, "holes": [{}, {}], "warnings": []}
         report["result_status"] = "PASS"  # a bogus engine verdict: must be ignored
@@ -158,6 +165,10 @@ class TestQcApi(unittest.TestCase):
         self.assertEqual(h1["measured"], report_h1["measured"])  # the engine's values, unchanged
         self.assertEqual(h1["position_dev_mm"], report_h1["position_dev_mm"])
         self.assertEqual((h1["tol_mm"], h1["tolerance_source"]), (0.5, "default_experimental"))
+        self.assertEqual(
+            (h1["size_tolerance_source"], h1["position_tolerance_source"]),
+            ("default_experimental", "default_experimental"),
+        )
         self.assertEqual(h1["qc_status"], "NOT_CONFIGURED")
         self.assertEqual(rows["H17"]["qc_status"], "CONFIRMED_DEFECT")
         with self.factory() as session:
@@ -165,6 +176,38 @@ class TestQcApi(unittest.TestCase):
                 InspectionFeatureResult.feature_id == "H1")).one()
             self.assertEqual((stored.measured_size, stored.tol_mm, stored.qc_status),
                              (report_h1["measured"]["size"], 0.5, "NOT_CONFIGURED"))
+
+    def test_size_and_position_tolerance_sources_survive_storage_and_history(self):
+        self.tolerance_source_override = ("drawing_spec", "default")
+        body = self.submit().json()
+        immediate = next(item for item in body["measurements"] if item["id"] == "H1")
+        self.assertEqual(
+            (immediate["size_tolerance_source"], immediate["position_tolerance_source"],
+             immediate["tolerance_source"]),
+            ("drawing_specification", "default_experimental", "default_experimental"),
+        )
+
+        inspection_id = uuid.UUID(body["inspection_id"])
+        with self.factory() as session:
+            stored = session.scalars(select(InspectionFeatureResult).where(
+                InspectionFeatureResult.inspection_id == inspection_id,
+                InspectionFeatureResult.feature_id == "H1",
+            )).one()
+            self.assertEqual(
+                (stored.details["tol_source"], stored.details["pos_tol_source"],
+                 stored.details["size_tolerance_source"], stored.details["position_tolerance_source"]),
+                ("drawing_spec", "default", "drawing_specification", "default_experimental"),
+            )
+
+        history = self.request(
+            "GET", f"{API_V1_PREFIX}/inspections/{body['inspection_id']}/measurements",
+            params={"limit": 1000},
+        ).json()
+        h1 = next(item for item in history["measurements"] if item["feature_id"] == "H1")
+        self.assertEqual(
+            (h1["size_tolerance_source"], h1["position_tolerance_source"], h1["tolerance_source"]),
+            ("drawing_specification", "default_experimental", "default_experimental"),
+        )
 
     def test_photo_only_is_detection_only_and_reports_pixels(self):
         body = self.submit(drawing=False).json()

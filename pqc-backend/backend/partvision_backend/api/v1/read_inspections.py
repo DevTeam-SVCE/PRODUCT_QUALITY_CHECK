@@ -281,6 +281,12 @@ def get_inspection_measurements(
         detail.setdefault("id", row.feature_id)
         detail.setdefault("kind", row.kind)
         detail.setdefault("status", row.status)
+        detail["size_tolerance_source"] = detail.get(
+            "size_tolerance_source", qc.tolerance_source(detail.get("tol_source"))
+        )
+        detail["position_tolerance_source"] = detail.get(
+            "position_tolerance_source", qc.tolerance_source(detail.get("pos_tol_source"))
+        )
         detail.setdefault("nominal", {
             "x": row.nominal_x, "y": row.nominal_y, "d": row.nominal_size,
         })

@@ -44,7 +44,7 @@ def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_
 
         cv2.fillPoly(img, [P(place(part["outline"]["pts"]))], float(part_gray), cv2.LINE_AA, 4)
         for f in part["features"]:
-            if f["kind"] not in ("hole", "opening"):
+            if f["kind"] != "opening":
                 continue
             if "pts" in f and f["pts"] is not None and len(f["pts"]) >= 3:
                 cv2.fillPoly(img, [P(place(f["pts"]))], float(sheet_gray), cv2.LINE_AA, 4)
@@ -52,6 +52,18 @@ def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_
                 ctr = place([[f["cx"], f["cy"]]])[0]
                 cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
                            float(sheet_gray), -1, cv2.LINE_AA, 4)
+        for f in part["features"]:
+            if f["kind"] != "ring":
+                continue
+            ctr = place([[f["cx"], f["cy"]]])[0]
+            cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
+                       float(part_gray), -1, cv2.LINE_AA, 4)
+        for f in part["features"]:
+            if f["kind"] != "hole":
+                continue
+            ctr = place([[f["cx"], f["cy"]]])[0]
+            cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
+                       float(sheet_gray), -1, cv2.LINE_AA, 4)
     if occluder is not None:
         cv2.fillPoly(img, [P(occluder)], 90.0, cv2.LINE_AA, 4)
     return cv2.GaussianBlur(img, (0, 0), 0.8)

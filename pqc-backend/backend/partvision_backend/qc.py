@@ -185,6 +185,8 @@ def _feature(result: Mapping[str, Any], *, alignment_ok: bool, scale: Mapping[st
             return done(F_NEEDS_REVIEW, "outside tolerance, but the drawing alignment is not reliable")
         if scale.get("source") in (SCALE_MANUAL, SCALE_NONE):
             return done(F_NEEDS_REVIEW, f"outside tolerance, but the scale is {scale.get('source')}")
+        if scale.get("source") == SCALE_CAPTURE and not scale.get("validated"):
+            return done(F_NEEDS_REVIEW, "outside tolerance, but the capture calibration is not validated")
         if scale.get("source") == SCALE_DRAWING_FIT and fid == "outline":
             return done(F_NEEDS_REVIEW, "outline size deviates, but the scale was fitted to that outline")
         return done(F_CONFIRMED_DEFECT, "outside the approved tolerance beyond the photo uncertainty")

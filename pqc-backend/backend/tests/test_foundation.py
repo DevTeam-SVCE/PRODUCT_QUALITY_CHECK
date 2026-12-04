@@ -11,6 +11,7 @@ from sqlalchemy.exc import OperationalError
 from backend.partvision_backend.api import health
 from backend.partvision_backend.db.base import Base
 from backend.partvision_backend.db.models import File, Inspection, InspectionFeatureResult, User
+from backend.partvision_backend.db.session import DatabaseSchemaError
 from backend.partvision_backend.main import app
 from backend.partvision_backend.settings import REPOSITORY_ROOT, Settings
 from backend.partvision_backend.storage import FileStorage
@@ -46,6 +47,14 @@ class TestBackendHealth(unittest.TestCase):
             response = self.get("/health/ready")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["status"], "not_ready")
+        self.assertEqual(response.json()["detail"]["checks"]["database"], "unavailable")
+
+    def test_readiness_returns_service_unavailable_on_schema_mismatch(self):
+        error = DatabaseSchemaError("Database migration revision does not match the application.")
+        with mock.patch.object(health, "check_database", side_effect=error), \
+                mock.patch.object(health.log, "exception"):
+            response = self.get("/health/ready")
+        self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["checks"]["database"], "unavailable")
 
 

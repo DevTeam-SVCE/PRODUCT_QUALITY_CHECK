@@ -50,8 +50,19 @@ test('shows the backend verdict, its reasons and the scale source; never compute
     {
       ...base,
       result_status: 'NEEDS_REVIEW',
-      verdict: { verdict: 'NEEDS_REVIEW', rule_version: 'r1', reasons: ['14 feature(s) NOT_CONFIGURED: H1'] },
-      scale: { source: 'drawing_fit', mm_per_px: 0.21, issues: ['scale fitted from the drawing itself'] },
+      verdict: {
+        verdict: 'NEEDS_REVIEW',
+        rule_version: 'r1',
+        reasons: ['14 feature(s) NOT_CONFIGURED: H1'],
+        feature_counts: { NOT_CONFIGURED: 1 },
+      },
+      scale: {
+        source: 'drawing_fit',
+        mm_per_px: 0.21,
+        independent: false,
+        validated: false,
+        issues: ['scale fitted from the drawing itself'],
+      },
     },
     { dims_px: { outer_d: 812.5 } },
     [hole],
@@ -59,6 +70,8 @@ test('shows the backend verdict, its reasons and the scale source; never compute
   assert.match(html, /data-verdict="NEEDS_REVIEW"/);
   assert.match(html, /14 feature\(s\) NOT_CONFIGURED: H1/);
   assert.match(html, /fitted from the drawing itself/);
+  assert.match(html, /QC feature counts/);
+  assert.match(html, /not independent/);
   // all features OK in the engine is still not shown as PASS: the verdict is the backend's
   assert.doesNotMatch(html, /data-verdict="PASS"/);
 });
@@ -84,6 +97,9 @@ test('drawing feature values carry mm units, tolerance and its source', () => {
   assert.match(html, /148\.551 \/ -105\.057 \/ 29\.045/);
   assert.match(html, /0\.50 \/ 0\.50/);
   assert.match(html, /default_experimental/);
+  assert.match(html, /Size: default_experimental/);
+  assert.match(html, /Position: default_experimental/);
+  assert.match(html, /QC basis: default_experimental/);
   assert.match(html, /NOT_CONFIGURED/);
 });
 
