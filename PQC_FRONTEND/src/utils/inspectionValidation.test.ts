@@ -5,9 +5,21 @@ import {
   MAX_IMAGE_FILE_BYTES,
   validateDrawingFile,
   validatePartImageFile,
+  validateStepFile,
+  partNameFromFile,
+  MAX_STEP_FILE_BYTES,
   formatBytes,
 } from './inspectionValidation';
 import { FLANGE_GEOMETRY_SPEC, holePolarToXY } from '../components/3d/flangeGeometrySpec';
+
+test('validateStepFile accepts STEP/STP only and enforces the 100 MiB limit', () => {
+  for (const name of ['housing.step', 'FLANGE.STP']) assert.equal(validateStepFile({ name, size: 10 }).valid, true, name);
+  assert.equal(validateStepFile({ name: 'part.dxf', size: 10 }).reasonCode, 'UNSUPPORTED_STEP_FORMAT');
+  assert.equal(validateStepFile({ name: 'part.step', size: 0 }).reasonCode, 'EMPTY_FILE');
+  assert.equal(validateStepFile({ name: 'part.step', size: MAX_STEP_FILE_BYTES + 1 }).reasonCode, 'FILE_TOO_LARGE');
+  assert.equal(partNameFromFile('1-02-1065-N001.STEP'), '1-02-1065-N001');
+  assert.equal(partNameFromFile('my part__v2.stp'), 'my-part_v2');
+});
 
 test('validateDrawingFile accepts DXF/JSON and rejects STEP explicitly', () => {
   for (const name of ['part.dxf', 'part.json', 'PART.DXF']) {

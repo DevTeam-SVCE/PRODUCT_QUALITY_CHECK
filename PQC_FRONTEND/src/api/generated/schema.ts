@@ -3,6 +3,29 @@
 // Do not edit by hand: change the backend, re-export openapi.json, then run `npm run gen:api`.
 // API: PartVision Backend API 1.0.0
 
+export interface AddPartResponse {
+  added: AddedView[];
+  part: string;
+  skipped: SkippedView[];
+  step_units?: string[];
+}
+
+export interface AddedView {
+  face: string;
+  file: string;
+  holes: number;
+  openings: number;
+  outline_mm: number[];
+  view: string;
+}
+
+export interface Body_add_part_api_v1_library_parts_post {
+  /** Part name: letters, digits, '_', '-', '.' (max 64). */
+  name: string;
+  /** The part's STEP model (.step / .stp). */
+  step: string;
+}
+
 export interface Body_make_lens_calibration_api_v1_capture_lens_calibration_post {
   /** Inner corners COLSxROWS (a 10x7-square board is 9x6). */
   board?: string;
@@ -191,6 +214,18 @@ export interface InspectionSubmissionResponse {
   verdict: QCVerdict;
 }
 
+export interface LibraryDrawing {
+  file: string;
+  has_step_model?: boolean;
+  part: string;
+  source: "builtin" | "added";
+  view?: string | null;
+}
+
+export interface LibraryListResponse {
+  drawings: LibraryDrawing[];
+}
+
 export interface MeasurementUnits {
   deviations?: string;
   nominal_and_measured?: string;
@@ -224,6 +259,12 @@ export interface ScaleUnits {
   feature_results?: string | null;
   image_dims?: string;
   image_dims_mm_available?: boolean;
+}
+
+export interface SkippedView {
+  face: string;
+  reason: string;
+  view: string;
 }
 
 export interface ValidationError {

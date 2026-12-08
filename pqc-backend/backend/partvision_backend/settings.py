@@ -57,6 +57,23 @@ class Settings(BaseSettings):
     # Lens calibration (calibrate_camera.py JSON) used by live capture sessions when none was made through the API
     # (POST /api/v1/capture/lens-calibration). Unset = no lens correction, assumed field of view.
     camera_intrinsics_path: Path | None = None
+    # Parts library: predefined DXF/JSON drawings (+ optional NAME.part.json sidecars with approved tolerances).
+    # When an inspection is submitted without a drawing (profile auto), the photo is matched against these and the
+    # identified drawing is used. Read-only; may live inside the repository. Unset/missing folder = no library.
+    drawing_library_dir: Path | None = Field(default_factory=lambda: REPOSITORY_ROOT / "dxf_files")
+    identification_timeout_seconds: int = Field(default=300, ge=1, le=86400)
+    # Parts added through the app (POST /api/v1/library/parts from a STEP model) are written here; matched like
+    # drawing_library_dir. Unset = {data_dir}/parts_library.
+    parts_library_dir: Path | None = None
+    step_conversion_timeout_seconds: int = Field(default=600, ge=1, le=86400)
+    max_step_upload_bytes: int = Field(default=100 * 1024 * 1024, gt=0, le=2_147_483_647)
+
+    def user_parts_library(self) -> Path:
+        return Path(self.parts_library_dir) if self.parts_library_dir else Path(self.data_dir) / "parts_library"
+
+    def library_dirs(self) -> list[Path]:
+        """Folders searched for library drawings: the shipped library, then parts added through the app."""
+        return [d for d in (self.drawing_library_dir, self.user_parts_library()) if d is not None]
 
     @field_validator("data_dir", mode="before")
     @classmethod

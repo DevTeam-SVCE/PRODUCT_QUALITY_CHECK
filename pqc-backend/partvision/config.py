@@ -538,6 +538,13 @@ DEFAULTS = {
         "raster_max_px": 4000,          # line work is rasterised to find closed shapes (longest side, px)
         "raster_max_px_per_mm": 40,
         "prominent_fraction": 0.03,     # a feature >= this fraction of the part size is "prominent"
+        # A ring drawn concentric with a hole and only a little larger is that hole's chamfer / counterbore /
+        # thread circle: the photo sees the hole's top opening anywhere between the bore and that circle (lighting),
+        # so the hole's size is judged against that range (like a declared hole_chamfer_mm). Larger concentric
+        # rings (flange steps around a bore) are not.
+        "hole_ring_concentric_mm": 0.05,    # ring centre within this of the hole centre
+        "hole_ring_max_extra_mm": 3.0,      # ring diameter at most hole d + max(this, frac x hole d)
+        "hole_ring_max_extra_frac": 0.5,
         "default_units_mm": 1.0,        # mm per unit when the DXF has no unit setting
         "max_block_depth": 8,           # nested block references followed this deep
         "flatten_mm": 0.01,             # curves (arcs, splines) turned into lines this close to the true curve

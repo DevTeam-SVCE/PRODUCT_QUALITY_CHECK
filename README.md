@@ -158,14 +158,27 @@ Restart Vite after changing that file.
 
 ## Supported inspection workflows
 
-### Image-only
+### Image of a known part (automatic drawing identification)
 
 1. Open `/app/inspect`.
-2. Upload a JPEG or PNG image.
+2. Capture or upload a JPEG or PNG image.
 3. Do not select a drawing.
 4. Submit.
 
-The result is `DETECTION_ONLY`; image dimensions are displayed in pixels and are not dimensional conformity.
+The backend matches the photo against the parts library (`PQC_DRAWING_LIBRARY_DIR`, default `pqc-backend/dxf_files`) with the engine's matcher (`partvision/matching.py`) and, when a drawing is accepted, runs the full drawing check against it. The identified drawing is stored with the inspection as its `SOURCE_DRAWING`, and the report's `drawing_identification` records the match score and candidates. Identification adds roughly 20–40 s per inspection with the four sample drawings; it grows with the library size.
+
+A part that is not identified is inspected photo-only: the result is `DETECTION_ONLY` and the verdict reasons say that no library drawing matched. Image dimensions are displayed in pixels and are not dimensional conformity. To force a photo-only inspection, use the `inspect` profile.
+
+### Approved tolerances for library parts
+
+A library drawing may have a sidecar `NAME.part.json` next to it with the tolerances an engineer approved for that part:
+
+```json
+{"tolerance_mm": 0.3, "position_tolerance_mm": 0.4,
+ "feature_tolerances": {"H1": {"tol": 0.1, "pos_tol": 0.2}, "outline": {"tol": 0.5}}}
+```
+
+These features get tolerance source `parts_library`, which QC treats as approved, so they can be `VERIFIED` (and the inspection can `PASS`) or a `CONFIRMED_DEFECT`. Tolerances stated in a JSON drawing still win, and `tol`/`pos_tol` sent with a request stay an engineer override (not approved). A DXF without a sidecar keeps `default_experimental` tolerances and can never PASS. An uploaded drawing that is byte-identical to a library drawing is run from the library, so it uses the sidecar too. No sidecar values are shipped: they must come from the part's engineering specification.
 
 ### Image + DXF or JSON
 

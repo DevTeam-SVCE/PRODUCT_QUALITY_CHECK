@@ -80,9 +80,23 @@ test('upload -> result -> history: drawing inspection with the backend verdict',
   );
 });
 
-test('photo-only inspection is DETECTION_ONLY with pixel units', { timeout: 600_000 }, async () => {
+test('photo without a drawing: the part is identified in the drawing library and checked', { timeout: 600_000 }, async () => {
   const photo = asset('photo5.jpeg', 'image/jpeg');
   const out = await submitInspectionWithRecovery({ image: photo, imageName: photo.name });
+  assert.equal(out.kind, 'completed');
+  if (out.kind !== 'completed') return;
+  assert.notEqual(out.response.result_status, 'DETECTION_ONLY');
+  assert.equal(out.response.profile, 'drawing');
+  const ident = out.response.report?.drawing_identification as Record<string, unknown> | undefined;
+  assert.equal(ident?.matched, true);
+  assert.equal(ident?.name, 'box_rear.dxf'); // benchmark_truth.json: photo5 -> box_rear.dxf
+  const detail = await loadInspectionDetail(out.response.inspection_id);
+  assert.ok(detail.files.some((f) => f.kind === 'SOURCE_DRAWING' && f.original_filename === 'box_rear.dxf'));
+});
+
+test('explicit photo-only inspection is DETECTION_ONLY with pixel units', { timeout: 600_000 }, async () => {
+  const photo = asset('photo5.jpeg', 'image/jpeg');
+  const out = await submitInspectionWithRecovery({ image: photo, imageName: photo.name, options: { profile: 'inspect' } });
   assert.equal(out.kind, 'completed');
   if (out.kind !== 'completed') return;
   assert.equal(out.response.result_status, 'DETECTION_ONLY');

@@ -1,6 +1,105 @@
 {
   "components": {
     "schemas": {
+      "AddPartResponse": {
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/AddedView"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "part": {
+            "title": "Part",
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedView"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "step_units": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Step Units",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part",
+          "added",
+          "skipped"
+        ],
+        "title": "AddPartResponse",
+        "type": "object"
+      },
+      "AddedView": {
+        "properties": {
+          "face": {
+            "title": "Face",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "holes": {
+            "title": "Holes",
+            "type": "integer"
+          },
+          "openings": {
+            "title": "Openings",
+            "type": "integer"
+          },
+          "outline_mm": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Outline Mm",
+            "type": "array"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "view",
+          "face",
+          "holes",
+          "openings",
+          "outline_mm"
+        ],
+        "title": "AddedView",
+        "type": "object"
+      },
+      "Body_add_part_api_v1_library_parts_post": {
+        "properties": {
+          "name": {
+            "description": "Part name: letters, digits, '_', '-', '.' (max 64).",
+            "title": "Name",
+            "type": "string"
+          },
+          "step": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The part's STEP model (.step / .stp).",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "name"
+        ],
+        "title": "Body_add_part_api_v1_library_parts_post",
+        "type": "object"
+      },
       "Body_make_lens_calibration_api_v1_capture_lens_calibration_post": {
         "properties": {
           "board": {
@@ -1380,6 +1479,65 @@
         "title": "InspectionSubmissionResponse",
         "type": "object"
       },
+      "LibraryDrawing": {
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "has_step_model": {
+            "default": false,
+            "title": "Has Step Model",
+            "type": "boolean"
+          },
+          "part": {
+            "title": "Part",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "builtin",
+              "added"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
+          }
+        },
+        "required": [
+          "file",
+          "part",
+          "source"
+        ],
+        "title": "LibraryDrawing",
+        "type": "object"
+      },
+      "LibraryListResponse": {
+        "properties": {
+          "drawings": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryDrawing"
+            },
+            "title": "Drawings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "drawings"
+        ],
+        "title": "LibraryListResponse",
+        "type": "object"
+      },
       "MeasurementUnits": {
         "properties": {
           "deviations": {
@@ -1597,6 +1755,29 @@
           }
         },
         "title": "ScaleUnits",
+        "type": "object"
+      },
+      "SkippedView": {
+        "properties": {
+          "face": {
+            "title": "Face",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "face",
+          "reason"
+        ],
+        "title": "SkippedView",
         "type": "object"
       },
       "ValidationError": {
@@ -2689,6 +2870,120 @@
         "summary": "Get inspection report",
         "tags": [
           "Inspections"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/library/parts": {
+      "get": {
+        "operationId": "list_parts_api_v1_library_parts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the parts library drawings",
+        "tags": [
+          "parts library"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      },
+      "post": {
+        "operationId": "add_part_api_v1_library_parts_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_part_api_v1_library_parts_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddPartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A part with this name exists (PART_EXISTS), or every inspectable face is already in the library (ALREADY_IN_LIBRARY)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The STEP file is too large."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not a .step / .stp file."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid name, conversion failed or no inspectable face."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The optional STEP conversion dependency is not installed."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conversion timed out."
+          }
+        },
+        "summary": "Add a new part to the parts library from its STEP model",
+        "tags": [
+          "parts library"
         ],
         "x-implementation-status": "implemented",
         "x-runtime-route-registered": true

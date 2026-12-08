@@ -54,7 +54,7 @@ class TestQcApi(unittest.TestCase):
         self.factory = sessionmaker(bind=self.engine, expire_on_commit=False)
         self.settings = Settings(_env_file=None, max_image_upload_bytes=4096, max_drawing_upload_bytes=4096,
                                  max_image_pixels=40, supported_image_extensions=".jpg,.jpeg,.png",
-                                 supported_drawing_extensions=".dxf,.json")
+                                 supported_drawing_extensions=".dxf,.json", drawing_library_dir=None)
         self.engine_options = []
 
         def db_override():

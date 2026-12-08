@@ -49,6 +49,8 @@ export type InspectionFilesResponse = Schema.InspectionFilesResponse;
 export type InspectionMeasurementsResponse = Schema.InspectionMeasurementsResponse;
 export type QCVerdict = Schema.QCVerdict;
 export type ScaleInfo = Schema.ScaleInfo;
+export type AddPartResponse = Schema.AddPartResponse;
+export type LibraryListResponse = Schema.LibraryListResponse;
 
 export type InspectionStatus = Schema.InspectionStatusResponse['status'];
 export type InspectionProfile = NonNullable<Schema.InspectionOptions['profile']>;
@@ -586,4 +588,24 @@ export async function downloadCaptureFile(path: string, signal?: AbortSignal): P
     throw new ApiError(response.status, code, message);
   }
   return response.blob();
+}
+
+
+// --- parts library -------------------------------------------------------------------------------------------
+
+/** Predefined drawings a photo is matched against when it is submitted without a drawing. */
+export function listLibraryParts(signal?: AbortSignal): Promise<LibraryListResponse> {
+  return request(`${V1}/library/parts`, { signal });
+}
+
+/**
+ * Add a new part from its STEP model: the backend converts every face with holes/openings to a drawing and
+ * adds it to the parts library, skipping faces that are already there. Photos of the part are then matched
+ * automatically.
+ */
+export function addLibraryPart(step: File, name: string, signal?: AbortSignal): Promise<AddPartResponse> {
+  const form = new FormData();
+  form.append('step', step, step.name);
+  form.append('name', name);
+  return request(`${V1}/library/parts`, { method: 'POST', body: form, signal });
 }

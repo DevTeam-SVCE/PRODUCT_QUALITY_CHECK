@@ -13,6 +13,30 @@ import { formatBytes } from '../../utils/inspectionValidation';
 import { FeatureStatusIndicator, QcVerdictBadge } from '../ui/StatusBadge';
 import { useAppTranslation } from '../../i18n/LanguageContext';
 
+/**
+ * The DXF file the backend actually used for this inspection: the report's source_files.drawing, or (when there
+ * is no report, e.g. a FAILED run) the stored SOURCE_DRAWING file. `auto` = selected from the parts library.
+ */
+export function selectedDxf(
+  report: EngineReport | null,
+  files: InspectionFileMetadata[],
+  profile?: string | null,
+): { name: string | null; auto: boolean; reason: string } {
+  const ident = asRecord(report?.drawing_identification);
+  const auto = ident?.method === 'automatic_identification' && ident.matched === true;
+  const fromReport = asRecord(report?.source_files)?.drawing;
+  const stored = files.find((f) => f.kind === 'SOURCE_DRAWING');
+  const name =
+    typeof fromReport === 'string' ? fromReport : stored ? (stored.original_filename ?? 'stored DXF file') : null;
+  let reason = 'no DXF file';
+  if (!name) {
+    if (ident?.method === 'automatic_identification') reason = 'no DXF file: part not identified in the parts library';
+    else if (profile === 'inspect') reason = 'no DXF file (image-only profile)';
+    else if (!report) reason = 'no DXF file recorded';
+  }
+  return { name, auto, reason };
+}
+
 export interface InspectionResultsViewProps {
   /** GET /inspections/{id} (or the same fields from the POST /inspections response). */
   inspection: InspectionStatusResponse;
@@ -101,6 +125,9 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
   const measurementsCsvFile = files.find((f) => f.kind === 'MEASUREMENTS_CSV');
 
   const sourceFiles = asRecord(report?.source_files);
+  const dxf = selectedDxf(report, files, inspection.profile);
+  const identification = asRecord(report?.drawing_identification);
+  const identifiedScore = typeof identification?.score === 'number' ? identification.score : null;
   const warnings = asStringList(report?.warnings);
   const notes = asStringList(report?.notes);
   const dimsPx = asRecord(report?.dims_px);
@@ -182,10 +209,24 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                 </span>
               </div>
               <div>
-                Drawing:{' '}
-                <span className="font-mono text-[#17232D]">
-                  {typeof sourceFiles?.drawing === 'string' ? sourceFiles.drawing : 'none'}
+                DXF file:{' '}
+                <span className="font-mono text-[#17232D]" data-testid="selected-dxf">
+                  {dxf.name ?? dxf.reason}
                 </span>
+                {identification?.method === 'automatic_identification' && identification.matched === true && (
+                  <span data-testid="drawing-identified" className="ml-2 text-xs text-[#647586]">
+                    (selected automatically from the parts library
+                    {identifiedScore !== null ? `, match score ${identifiedScore.toFixed(2)}` : ''})
+                  </span>
+                )}
+                {identification?.method === 'automatic_identification' && identification.matched !== true && (
+                  <span data-testid="drawing-not-identified" className="ml-2 text-xs text-[#647586]">
+                    (not identified in the parts library)
+                  </span>
+                )}
+                {identification?.method === 'uploaded_library_drawing' && (
+                  <span className="ml-2 text-xs text-[#647586]">(parts library DXF file)</span>
+                )}
               </div>
               <div>
                 Completed: <span className="text-[#17232D]">{formatTime(inspection.completed_at)}</span>
@@ -416,12 +457,12 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
           {t.results.featureTableTitle}
         </h3>
         <p className="mt-1 text-xs text-[#647586]">
-          Drawing-check feature results ({measurements.length} of {totalMeasurements}), only produced when a drawing
-          is submitted. Positions and sizes in {posUnit}; deviations and tolerances in mm. Engine status is
+          DXF comparison feature results ({measurements.length} of {totalMeasurements}), only produced when a DXF file
+          is selected or submitted. Positions and sizes in {posUnit}; deviations and tolerances in mm. Engine status is
           evidence; the QC status column is the backend&apos;s evaluation of it.
         </p>
         {measurements.length === 0 ? (
-          <p className="mt-4 text-xs text-[#647586]">No drawing-check measurements for this inspection.</p>
+          <p className="mt-4 text-xs text-[#647586]">No DXF comparison measurements for this inspection.</p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-[11px] sm:text-xs">

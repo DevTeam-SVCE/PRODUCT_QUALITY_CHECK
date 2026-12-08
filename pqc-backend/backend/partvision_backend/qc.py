@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from typing import Any, Mapping
 
-RULE_VERSION = "qc-verdict-2026-12-02.1"
+RULE_VERSION = "qc-verdict-2026-12-08.1"  # .1 -> 12-08: chamfer circles judged with their hole
 
 PASS = "PASS"
 REJECT = "REJECT"
@@ -31,12 +31,12 @@ NOT_EVALUATED = "NOT_EVALUATED"  # query value for inspections without a stored 
 # --- tolerance sources ---------------------------------------------------------------------------------------
 # Normalised names (API + DB). Only the approved ones can support PASS or a confirmed DEVIATES.
 TOL_DRAWING_SPEC = "drawing_specification"   # stated in the submitted drawing file itself
-TOL_PARTS_LIBRARY = "parts_library"          # Phase 1 (not produced yet)
+TOL_PARTS_LIBRARY = "parts_library"          # approved in the parts-library sidecar of a library drawing
 TOL_ENGINEER_OVERRIDE = "engineer_override"  # the API's tol / pos_tol options: explicit, but NOT an approval
 TOL_DEFAULT = "default_experimental"         # engine default (config tolerance.default_mm): nobody stated one
 APPROVED_TOLERANCE_SOURCES = frozenset({TOL_DRAWING_SPEC, TOL_PARTS_LIBRARY})
 
-_ENGINE_TOL_SOURCES = {"drawing_spec": TOL_DRAWING_SPEC, "request": TOL_ENGINEER_OVERRIDE, "default": TOL_DEFAULT}
+_ENGINE_TOL_SOURCES = {"drawing_spec": TOL_DRAWING_SPEC, "parts_library": TOL_PARTS_LIBRARY, "request": TOL_ENGINEER_OVERRIDE, "default": TOL_DEFAULT}
 
 # --- scale sources -------------------------------------------------------------------------------------------
 SCALE_CAPTURE = "capture_calibration"   # A4 reference-frame capture, verified against the uploaded image
@@ -218,6 +218,18 @@ def evaluate(report: Mapping[str, Any], *, has_drawing: bool, scale: Mapping[str
     alignment = alignment_from_report(report)
     alignment_ok = bool(alignment.get("reliable"))
     features = [_feature(r, alignment_ok=alignment_ok, scale=scale) for r in results]
+    # A chamfer/counterbore circle drawn around a hole (engine result "of_hole") is not measurable on its own: the
+    # hole's size is judged against the range up to that circle, so the circle shares the hole's evidence.
+    by_id = {f["feature_id"]: f for f in features}
+    for r, f in zip(results, features):
+        parent = by_id.get(str(r.get("of_hole") or ""))
+        if parent is not None and f["status"] == "NOT MEASURED":
+            if parent["qc_status"] == F_VERIFIED:
+                f.update(qc_status=F_VERIFIED, reason=f"chamfer/counterbore circle of {parent['feature_id']}, "
+                                                      f"verified with it")
+            else:
+                f.update(qc_status=F_NEEDS_REVIEW, reason=f"chamfer/counterbore circle of {parent['feature_id']}, "
+                                                          f"judged with it ({parent['qc_status']})")
     counts: dict[str, int] = {}
     for f in features:
         counts[f["qc_status"]] = counts.get(f["qc_status"], 0) + 1

@@ -111,14 +111,18 @@ def _soft_wall(r, ref_px, ls, unc_size):
 
 
 def _chamfered(dd, f, meta):
-    """Size deviation to judge for hole f, and a note: with a declared chamfer c (part metadata hole_chamfer_mm),
-    the visible opening may be anywhere from the bore to the bore + 2c, so up to 2c of oversize is no deviation."""
+    """Size deviation to judge for hole f, and a note: with a chamfer c, the visible opening may be anywhere from
+    the bore to the bore + 2c (lighting), so up to 2c of oversize is no deviation. c is the part metadata's
+    hole_chamfer_mm if declared, else the chamfer/counterbore circle drawn around the hole (drawing_chamfer_mm)."""
     from ..partmeta import hole_chamfer_mm
     c = hole_chamfer_mm(meta, f)
+    source = "declared"
+    if c <= 0 and f.get("drawing_chamfer_mm"):
+        c, source = float(f["drawing_chamfer_mm"]), f"drawn ({', '.join(f.get('ring_ids') or [])})"
     if c <= 0:
         return dd, ""
-    return dd - min(max(dd, 0.0), 2 * c), (f"chamfer {c:g} mm declared: the visible opening may be up to "
-                                           f"{f['d'] + 2 * c:.2f} mm, judged against {f['d']:.2f} to "
+    return dd - min(max(dd, 0.0), 2 * c), (f"chamfer/counterbore {c:g} mm {source}: the visible opening may be up "
+                                           f"to {f['d'] + 2 * c:.2f} mm, judged against {f['d']:.2f} to "
                                            f"{f['d'] + 2 * c:.2f} mm")
 
 
@@ -280,6 +284,14 @@ def not_measured_feature(ctx, f, S):
     rows, results, fid = S.rows, S.results, f["id"]
     rows.append([fid, f["kind"], "", f"{f['cx']:.3f}", f"{f['cy']:.3f}", f"{f['d']:.3f}", "", "", "", "", "",
                  "", "NOT MEASURED",
-                 "concentric ring (counterbore/chamfer/boss edge)" if f["kind"] == "ring" else "visual check",
+                 ring_note(f) if f["kind"] == "ring" else "visual check",
                  "", ""])
-    results.append(dict(id=fid, kind=f["kind"], status="NOT MEASURED"))
+    results.append(dict(id=fid, kind=f["kind"], status="NOT MEASURED",
+                        **({"of_hole": f["of_hole"], "note": ring_note(f)} if f.get("of_hole") else {})))
+
+
+def ring_note(f):
+    if f.get("of_hole"):
+        return (f"chamfer/counterbore circle of {f['of_hole']}: not measured on its own; {f['of_hole']}'s size is "
+                f"judged against the range up to this circle")
+    return "concentric ring (counterbore/chamfer/boss edge)"

@@ -464,6 +464,7 @@ def _process_spawned(
     source_drawing_name: str | None,
     cancel_event: threading.Event,
     *,
+    report_extra: dict | None = None,
     child_target=engine_child_entry,
     terminate_grace: float = 2.0,
     kill_grace: float = 5.0,
@@ -562,6 +563,8 @@ def _process_spawned(
             report["source_files"]["drawing"] = drawing_name
             if isinstance(report.get("drawing"), dict):
                 report["drawing"]["file"] = drawing_name
+        if report_extra:
+            report.update(clean_report(report_extra))
         save_sanitized_report(staging_dir, report)
         artifacts = _artifact_metadata(staging_dir, child_message["artifacts"], max_artifact_bytes)
         drawing_report = report.get("drawing")
@@ -627,6 +630,7 @@ async def process_inspection(
     max_artifact_bytes: int = 100 * 1024 * 1024,
     source_image_name: str | None = None,
     source_drawing_name: str | None = None,
+    report_extra: dict | None = None,
 ) -> ProcessingOutcome:
     """Run one inspection in a spawned child without blocking the asyncio event loop.
 
@@ -660,6 +664,7 @@ async def process_inspection(
         source_image_name,
         source_drawing_name,
         cancel_event,
+        **({"report_extra": report_extra} if report_extra else {}),
     ))
     try:
         return await asyncio.shield(task)

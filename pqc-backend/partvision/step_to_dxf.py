@@ -15,7 +15,7 @@ import tempfile
 import numpy as np
 
 
-CACHE_FORMAT_VERSION = 1
+CACHE_FORMAT_VERSION = 2  # 2: seam (RgN) lines no longer projected
 
 
 class StepConversionError(SystemExit):
@@ -45,7 +45,10 @@ def _load_ocp():
         from OCP.TopAbs import TopAbs_EDGE
         from OCP.TopExp import TopExp_Explorer
         from OCP.TopoDS import TopoDS
-        from OCP.collections import Sequence_TCollection_AsciiString
+        try:  # cadquery-ocp 8.x
+            from OCP.collections import Sequence_TCollection_AsciiString
+        except ImportError:  # cadquery-ocp 7.x (the newest available for Python < 3.11)
+            from OCP.TColStd import TColStd_SequenceOfAsciiString as Sequence_TCollection_AsciiString
         from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
     except (ImportError, OSError) as exc:
         raise StepConversionError(
@@ -178,10 +181,12 @@ def _read_step_and_project(step_path, direction, right, ocp):
         algo.Update()
         algo.Hide()
         extractor = ocp["HLRBRep_HLRToShape"](algo)
+        # Sharp edges, smooth (tangent) edges and silhouettes. RgN lines (seam edges of closed surfaces, e.g. the
+        # seam of a countersink cone) are left out, as on any technical drawing: projected along the axis they are
+        # short radial lines that cut a hole's chamfer ring into two half-moon regions (phantom features).
         visible = (
             extractor.VCompound(),
             extractor.Rg1LineVCompound(),
-            extractor.RgNLineVCompound(),
             extractor.OutLineVCompound(),
         )
     except Exception as exc:

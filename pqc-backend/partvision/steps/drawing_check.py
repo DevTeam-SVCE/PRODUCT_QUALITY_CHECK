@@ -48,8 +48,12 @@ def drawing_load(ctx):
                                   default_source="request")
     if pos_tol is None and C["tolerance"]["position_mm"] is not None:
         for f in model["features"]:
-            if f.get("pos_tol_source") != "drawing_spec":
+            if f.get("pos_tol_source") == "default":
                 f["pos_tol"], f["pos_tol_source"] = float(C["tolerance"]["position_mm"]), "default"
+    # parts library: tolerances approved for this part in its sidecar replace the unstated (default) ones
+    approved = dwg.apply_library_tolerances(model, part_meta(path))
+    if approved:
+        notes.append(f"Tolerances of {approved} feature(s) come from the parts library (approved for this part).")
     for n in notes:
         ctx.note(n)
     fixed = ctx.opt_get("mm_per_px")

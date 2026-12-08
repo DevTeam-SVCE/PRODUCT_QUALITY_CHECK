@@ -1,3 +1,4 @@
-# Optional native CAD backend for STEP-to-DXF conversion.
-# Verified against the project's Python 3.14.6 Windows environment.
-cadquery-ocp==8.0.1.1.0
+# Optional native CAD backend for STEP-to-DXF conversion (adding new parts from their STEP model).
+# 8.x verified on Python 3.14 (Windows); 7.9 is the newest build for Python 3.10 (verified on Linux).
+cadquery-ocp==8.0.1.1.0; python_version >= "3.11"
+cadquery-ocp==7.9.3.1.1; python_version < "3.11"

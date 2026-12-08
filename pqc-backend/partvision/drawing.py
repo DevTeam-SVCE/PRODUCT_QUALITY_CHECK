@@ -226,6 +226,23 @@ def build(circles, loops, open_, notes, default_tol, default_pos_tol):
     return _finish(outline, kind == "circle", feats, default_tol, default_pos_tol)
 
 
+def link_hole_rings(feats):
+    """Rings drawn just around a hole (chamfer, countersink, counterbore, thread circle; config drawing.hole_ring_*):
+    the hole gets drawing_chamfer_mm = (largest such ring d - hole d) / 2 and ring_ids; each ring gets of_hole."""
+    k = C["drawing"]
+    rings = [g for g in feats if g["kind"] == "ring" and g.get("d")]
+    for h in (g for g in feats if g["kind"] == "hole"):
+        limit = h["d"] + max(float(k["hole_ring_max_extra_mm"]), float(k["hole_ring_max_extra_frac"]) * h["d"])
+        own = [g for g in rings if math.hypot(g["cx"] - h["cx"], g["cy"] - h["cy"]) <= float(k["hole_ring_concentric_mm"])
+               and h["d"] < g["d"] <= limit and not g.get("of_hole")]
+        if own:
+            h["drawing_chamfer_mm"] = round((max(g["d"] for g in own) - h["d"]) / 2, 4)
+            h["ring_ids"] = [g["id"] for g in sorted(own, key=lambda g: g["d"])]
+            for g in own:
+                g["of_hole"] = h["id"]
+    return feats
+
+
 def _finish(outline, is_round, feats, default_tol, default_pos_tol):
     oarea = abs(cv2.contourArea(outline.astype(np.float32).reshape(-1, 1, 2)))
     osize = float(np.ptp(outline, 0).max())
@@ -242,6 +259,7 @@ def _finish(outline, is_round, feats, default_tol, default_pos_tol):
     for f in sorted(feats, key=lambda f: (f["rank"] or 999)):
         counters[f["kind"]] += 1
         f.setdefault("id", {"hole": "H", "opening": "W", "ring": "RING", "visual": "V"}[f["kind"]] + str(counters[f["kind"]]))
+    link_hole_rings(feats)
     return dict(outline=dict(pts=np.asarray(outline, float), area=oarea, size=osize, round=is_round, rank=1,
                              tol=default_tol), features=sorted(feats, key=lambda f: (f["rank"] or 999)))
 
@@ -440,9 +458,62 @@ def build_raster(circles, segs, notes, default_tol, default_pos_tol, outline_is_
 
 # Where a feature's tolerance came from (reported per feature as tol_source / pos_tol_source):
 #   "drawing_spec" - stated in the drawing file itself (JSON spec: per feature or its global "tolerance")
+#   "parts_library" - approved for this part in its parts-library sidecar (NAME.part.json next to the drawing:
+#                    "tolerance_mm", "position_tolerance_mm", "feature_tolerances"; see apply_library_tolerances)
 #   "request"      - the caller's default tolerance (command line --tol / api tol=..., the HTTP API's tol / pos_tol)
 #   "default"      - config tolerance.default_mm: nobody stated a tolerance for this feature
-TOL_SOURCES = ("drawing_spec", "request", "default")
+TOL_SOURCES = ("drawing_spec", "parts_library", "request", "default")
+
+
+def _library_value(value, key):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise SystemExit(f"parts-library sidecar: {key} must be a number of mm")
+    if not (v > 0 and v < 1000):
+        raise SystemExit(f"parts-library sidecar: {key} must be > 0 and < 1000 mm")
+    return v
+
+
+def apply_library_tolerances(model, meta):
+    """Tolerances an engineer approved for this part, from its parts-library sidecar (partmeta.part_meta):
+
+        {"tolerance_mm": 0.3, "position_tolerance_mm": 0.4,
+         "feature_tolerances": {"H1": {"tol": 0.1, "pos_tol": 0.2}, "outline": {"tol": 0.5}}}
+
+    They replace only tolerances nobody stated ("default" source): a tolerance in the drawing itself wins, and so
+    does one the caller passed explicitly (an engineer override, which is not an approval). A feature the sidecar
+    does not cover keeps the default. Returns the number of features (incl. the outline) given a library tolerance."""
+    if not meta:
+        return 0
+    per = meta.get("feature_tolerances") or {}
+    if not isinstance(per, dict):
+        raise SystemExit("parts-library sidecar: feature_tolerances must be an object {feature id: {tol, pos_tol}}")
+    base = {k: _library_value(meta[k], k) for k in ("tolerance_mm", "position_tolerance_mm") if meta.get(k) is not None}
+    if "position_tolerance_mm" not in base and "tolerance_mm" in base:
+        base["position_tolerance_mm"] = base["tolerance_mm"]
+    count = 0
+
+    def apply(item, fid, has_pos):
+        nonlocal count
+        own = per.get(fid) or {}
+        if not isinstance(own, dict):
+            raise SystemExit(f"parts-library sidecar: feature_tolerances.{fid} must be an object")
+        tol = own.get("tol", base.get("tolerance_mm"))
+        pos = own.get("pos_tol", base.get("position_tolerance_mm"))
+        changed = False
+        if tol is not None and item.get("tol_source") == "default":
+            item["tol"], item["tol_source"] = _library_value(tol, f"{fid}.tol"), "parts_library"
+            changed = True
+        if has_pos and pos is not None and item.get("pos_tol_source") == "default":
+            item["pos_tol"], item["pos_tol_source"] = _library_value(pos, f"{fid}.pos_tol"), "parts_library"
+            changed = True
+        count += changed
+
+    for f in model["features"]:
+        apply(f, f["id"], True)
+    apply(model["outline"], "outline", False)
+    return count
 
 
 def _tag_sources(model, tol_src, pos_src):

@@ -35,7 +35,8 @@ import { FLANGE_GEOMETRY_SPEC, holePolarToXY } from '../3d/flangeGeometrySpec';
 interface PartCapturePanelProps {
   variant: 'quick' | 'stage2';
   /** Name of the optional drawing that will be sent with the photo. */
-  drawingFileName: string | null;
+  /** STEP file chosen to register a new module; null = the backend selects the DXF file itself. */
+  stepFileName: string | null;
   partImage: PartImageFile | null;
   onPartImageChange: (image: PartImageFile | null) => void;
   onRequestScrollToDrawing?: () => void;
@@ -48,7 +49,7 @@ interface PartCapturePanelProps {
 
 export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
   variant,
-  drawingFileName,
+  stepFileName,
   partImage,
   onPartImageChange,
   onRequestScrollToDrawing,
@@ -598,7 +599,7 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
           <p className="mt-1 text-sm text-[#455563]">{supportText}</p>
         </div>
 
-        {drawingFileName ? (
+        {stepFileName ? (
           <div className="flex items-center gap-3 rounded-lg border border-[#16A36A]/30 bg-[#16A36A]/8 px-3 py-2 text-xs">
             <CheckCircle2
               className="h-4 w-4 shrink-0 text-[#16A36A]"
@@ -606,10 +607,10 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
             />
             <div>
               <span className="font-semibold text-[#16A36A]">
-                Drawing:
+                New module STEP file:
               </span>{' '}
               <span className="font-mono text-[#17232D]">
-                {drawingFileName}
+                {stepFileName}
               </span>
             </div>
             {(onBackToDrawing || onRequestScrollToDrawing) && (
@@ -631,7 +632,7 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
           </div>
         ) : (
           <div className="flex items-center gap-2 rounded-lg border border-[#DCE3E8] bg-[#F2F5F7] px-3 py-2 text-xs">
-            <span className="text-[#647586]">No drawing: image-only analysis</span>
+            <span className="text-[#647586]">DXF file: selected automatically from the parts library</span>
           </div>
         )}
       </div>

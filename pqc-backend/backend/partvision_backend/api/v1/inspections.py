@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import select
 
 from ... import qc
+from ... import drawing_library
 from ...capture_sessions import get_capture_manager
 from ...db.models import File, Inspection, InspectionFeatureResult
 from ...db.session import get_session_factory
@@ -220,6 +221,30 @@ def _write_upload(upload: UploadFile, inspection_id: uuid.UUID, kind: str, exten
         extension=extension,
         media_type=MEDIA_TYPES[extension],
         original_filename=_client_filename(filename, extension),
+    )
+
+
+def _store_library_drawing(source: Path, inspection_id: uuid.UUID, storage: FileStorage) -> StoredUpload:
+    """Copy an identified library drawing into the inspection's uploads, so the inspection keeps the exact
+    drawing it was checked against (SOURCE_DRAWING), even if the library changes later."""
+    extension = source.suffix.lower()
+    if extension not in MEDIA_TYPES:
+        raise APIError(500, "STORAGE_FAILURE", "The identified library drawing has an unsupported type.")
+    path = storage.upload_path(inspection_id, f"{uuid.uuid4()}{extension}")
+    hasher = hashlib.sha256()
+    size_bytes = 0
+    try:
+        with source.open("rb") as origin, storage.open_upload(inspection_id, path) as target:
+            for chunk in iter(lambda: origin.read(CHUNK_SIZE), b""):
+                size_bytes += len(chunk)
+                target.write(chunk)
+                hasher.update(chunk)
+    except (OSError, StorageError) as exc:
+        _delete_partial(storage, inspection_id, path)
+        raise APIError(500, "STORAGE_FAILURE", "The identified library drawing could not be stored.") from exc
+    return StoredUpload(
+        path=path, size_bytes=size_bytes, sha256=hasher.hexdigest(), extension=extension,
+        media_type=MEDIA_TYPES[extension], original_filename=_client_filename(source.name, extension),
     )
 
 
@@ -532,8 +557,9 @@ async def submit_inspection(
         if drawing_extension in UNSUPPORTED_DRAWING_EXTENSIONS:
             raise APIError(
                 415, "STEP_NOT_SUPPORTED",
-                "STEP/STP drawings are not supported for inspection yet. Upload the drawing as DXF or as a JSON "
-                "spec; STEP will return through the parts library with an explicit view and tolerance reference.",
+                "A STEP/STP model is not used directly as an inspection drawing. Add the part to the parts library "
+                "with its STEP model (POST /api/v1/library/parts): its faces are converted to drawings and the "
+                "photo is then matched automatically. Or upload the drawing as DXF or a JSON spec.",
             )
     parsed_options = _parse_options(options)
     if parsed_options.profile == "drawing" and drawing is None:
@@ -593,6 +619,26 @@ async def submit_inspection(
                 settings.max_drawing_upload_bytes, settings.max_image_pixels, storage,
             )
             stored.append(drawing_upload)
+
+        # Parts library: with no drawing uploaded (profile auto), identify the part and use its library drawing;
+        # an uploaded drawing byte-identical to a library drawing is run from the library (approved tolerances).
+        library = await asyncio.to_thread(drawing_library.list_drawings, settings.library_dirs())
+        engine_drawing_path = drawing_upload.path if drawing_upload else None
+        identification = None
+        if drawing_upload is None and parsed_options.profile == "auto" and library:
+            identification = await drawing_library.identify_drawing(
+                image_upload.path, library, timeout_seconds=settings.identification_timeout_seconds)
+            if identification["drawing"] is not None:
+                drawing_upload = await asyncio.to_thread(
+                    _store_library_drawing, identification["drawing"], inspection_id, storage)
+                stored.append(drawing_upload)
+                engine_drawing_path = identification["drawing"]
+        elif drawing_upload is not None and library:
+            library_match = await asyncio.to_thread(drawing_library.find_by_sha256, library, drawing_upload.sha256)
+            if library_match is not None:
+                engine_drawing_path = library_match
+                identification = {"attempted": False, "method": "uploaded_library_drawing",
+                                  "library_size": len(library), "name": library_match.name}
 
         # Scale source: a capture counts only if the uploaded image is exactly that capture's rectified image.
         capture_evidence = capture_reference = None
@@ -666,13 +712,17 @@ async def submit_inspection(
         processing_root = storage.processing_staging_dir(inspection_id)
         outcome = await process_inspection(
             image_upload.path,
-            drawing_upload.path if drawing_upload else None,
+            engine_drawing_path,
             engine_options,
             processing_root,
             timeout_seconds=settings.inspection_timeout_seconds,
             max_artifact_bytes=settings.max_artifact_bytes,
             source_image_name=image_upload.original_filename,
             source_drawing_name=drawing_upload.original_filename if drawing_upload else None,
+            report_extra=(
+                {"drawing_identification": drawing_library.public_identification(identification)}
+                if identification else None
+            ),
         )
         if isinstance(outcome, ProcessingFailure):
             failure_error = _api_error_for_processing_failure(outcome)
@@ -686,6 +736,11 @@ async def submit_inspection(
         # Overall QC verdict: computed here, by the backend, from the engine's evidence and the scale source.
         scale = qc.finish_scale(scale_info, outcome.report)
         verdict = qc.evaluate(outcome.report, has_drawing=drawing_upload is not None, scale=scale)
+        if identification and identification.get("method") == "automatic_identification" \
+                and identification.get("drawing") is None:
+            verdict["reasons"].append(
+                "no drawing uploaded and the part was not identified in the drawing library "
+                f"({identification.get('reason') or 'no match'}); attach the drawing to check it")
         outcome = dataclasses.replace(
             outcome,
             result_status=verdict["verdict"],

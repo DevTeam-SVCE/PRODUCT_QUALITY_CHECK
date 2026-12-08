@@ -69,6 +69,7 @@ class TestInspectionSubmission(unittest.TestCase):
             max_image_pixels=40,
             supported_image_extensions=".jpg,.jpeg,.png",
             supported_drawing_extensions=".dxf,.json,.step,.stp",
+            drawing_library_dir=None,
         )
 
         def db_override():

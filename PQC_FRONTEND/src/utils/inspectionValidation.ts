@@ -16,6 +16,7 @@ export interface FileValidationResult {
     | 'UNSUPPORTED_DRAWING_FORMAT'
     | 'STEP_NOT_SUPPORTED'
     | 'UNSUPPORTED_IMAGE_FORMAT'
+    | 'UNSUPPORTED_STEP_FORMAT'
     | 'FILE_TOO_LARGE';
 }
 
@@ -46,6 +47,31 @@ export function validateDrawingFile(file: {
     return { valid: false, extension: ext, reasonCode: 'FILE_TOO_LARGE' };
   }
   return { valid: true, extension: ext };
+}
+
+/** STEP model of a new module (POST /api/v1/library/parts; backend limit max_step_upload_bytes, 100 MiB). */
+export const MAX_STEP_FILE_BYTES = 100 * 1024 * 1024;
+export const STEP_EXTENSIONS = ['.step', '.stp'] as const;
+
+export function validateStepFile(file: { name: string; size: number }): FileValidationResult {
+  if (file.size <= 0) return { valid: false, reasonCode: 'EMPTY_FILE' };
+  const ext = getFileExtension(file.name);
+  if (!(STEP_EXTENSIONS as readonly string[]).includes(ext)) {
+    return { valid: false, extension: ext, reasonCode: 'UNSUPPORTED_STEP_FORMAT' };
+  }
+  if (file.size > MAX_STEP_FILE_BYTES) return { valid: false, extension: ext, reasonCode: 'FILE_TOO_LARGE' };
+  return { valid: true, extension: ext };
+}
+
+/** A part name the parts library accepts (backend PART_NAME): derived from the STEP file name by default. */
+export function partNameFromFile(fileName: string): string {
+  return fileName
+    .replace(/\.(step|stp)$/i, '')
+    .replace(/[^A-Za-z0-9_.-]+/g, '-')
+    .replace(/_{2,}/g, '_')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, 64);
 }
 
 export function validatePartImageFile(file: {

@@ -10,20 +10,26 @@ import {
 } from 'lucide-react';
 import { useAppTranslation } from '../../i18n/LanguageContext';
 import {
+  ApiError,
+  addLibraryPart,
   describeApiError,
   newClientRequestId,
   submitInspectionWithRecovery,
+  type AddPartResponse,
   type InspectionOptions,
   type InspectionProfile,
 } from '../../api/pqcApi';
 import { loadInspectionDetail, type InspectionDetail } from '../../api/inspectionDetail';
 import type { PartImageFile } from '../../types/inspection';
 import {
-  MAX_DRAWING_FILE_BYTES,
+  MAX_STEP_FILE_BYTES,
   formatBytes,
-  validateDrawingFile,
+  partNameFromFile,
+  validateStepFile,
 } from '../../utils/inspectionValidation';
+import { selectedDxf } from '../../components/results/InspectionResultsView';
 import { InspectionResultsView } from '../../components/results/InspectionResultsView';
+import { NewPartFromStepPanel } from '../../components/inspection/NewPartFromStepPanel';
 import { PartCapturePanel } from '../../components/inspection/PartCapturePanel';
 
 type WorkflowStage = 1 | 2 | 3;
@@ -32,14 +38,16 @@ export const NewInspectionPage: React.FC = () => {
   const { t, effectiveReducedMotion } = useAppTranslation();
   const [stage, setStage] = useState<WorkflowStage>(1);
 
-  // Optional drawing sent as the `drawing` multipart field.
-  const [drawingFile, setDrawingFile] = useState<File | null>(null);
-  const [drawingError, setDrawingError] = useState<string | null>(null);
-  // A drawing the operator chose but that was rejected (e.g. STEP): blocks submission until removed/replaced,
-  // so the inspection never silently runs photo-only instead.
-  const [rejectedDrawing, setRejectedDrawing] = useState<string | null>(null);
-  const [isDraggingDrawing, setIsDraggingDrawing] = useState(false);
-  const drawingInputRef = useRef<HTMLInputElement | null>(null);
+  // Existing modules need no file: the backend selects the matching DXF file from the parts library. A STEP file
+  // is chosen only to register a genuinely new module (POST /api/v1/library/parts) before this inspection runs.
+  const [stepFile, setStepFile] = useState<File | null>(null);
+  const [moduleName, setModuleName] = useState('');
+  const [stepError, setStepError] = useState<string | null>(null);
+  // A STEP file the operator chose but that was rejected: blocks submission until removed/replaced.
+  const [rejectedStep, setRejectedStep] = useState<string | null>(null);
+  const [isDraggingStep, setIsDraggingStep] = useState(false);
+  const [registration, setRegistration] = useState<string | null>(null);
+  const stepInputRef = useRef<HTMLInputElement | null>(null);
   const drawingPanelRef = useRef<HTMLElement | null>(null);
 
   // `options` multipart field (InspectionOptions). Empty = backend defaults.
@@ -79,45 +87,72 @@ export const NewInspectionPage: React.FC = () => {
   const scrollTop = () =>
     window.scrollTo({ top: 0, behavior: effectiveReducedMotion ? 'auto' : 'smooth' });
 
-  const handleDrawingSelected = (file: File | undefined) => {
+  const handleStepSelected = (file: File | undefined) => {
     if (!file) return;
-    const check = validateDrawingFile(file);
+    const check = validateStepFile(file);
     if (!check.valid) {
-      setDrawingFile(null);
-      setRejectedDrawing(file.name);
-      setDrawingError(
+      setStepFile(null);
+      setRejectedStep(file.name);
+      setStepError(
         check.reasonCode === 'EMPTY_FILE'
           ? t.inspection.stage1ErrorEmpty
           : check.reasonCode === 'FILE_TOO_LARGE'
-            ? `File is larger than ${formatBytes(MAX_DRAWING_FILE_BYTES)}.`
-            : check.reasonCode === 'STEP_NOT_SUPPORTED'
-              ? `${file.name}: STEP/STP drawings are not supported yet. Upload the drawing as DXF or as a JSON spec.`
-              : 'Unsupported drawing format. Use .dxf or .json.',
+            ? `File is larger than ${formatBytes(MAX_STEP_FILE_BYTES)}.`
+            : `${file.name}: choose the new module's 3D model as a STEP file (.step or .stp).`,
       );
       return;
     }
-    setDrawingError(null);
-    setRejectedDrawing(null);
-    setDrawingFile(file);
+    setStepError(null);
+    setRejectedStep(null);
+    setStepFile(file);
+    setModuleName(partNameFromFile(file.name));
   };
 
-  const handleRemoveDrawing = () => {
-    setDrawingFile(null);
-    setDrawingError(null);
-    setRejectedDrawing(null);
-    if (drawingInputRef.current) drawingInputRef.current.value = '';
-    if (profile === 'drawing') setProfile('');
+  const handleRemoveStep = () => {
+    setStepFile(null);
+    setModuleName('');
+    setStepError(null);
+    setRejectedStep(null);
+    if (stepInputRef.current) stepInputRef.current.value = '';
+  };
+
+  /** Register the new module from its STEP file. Returns false when the inspection must not run. */
+  const registerNewModule = async (signal: AbortSignal): Promise<boolean> => {
+    if (!stepFile) return true;
+    try {
+      const added: AddPartResponse = await addLibraryPart(stepFile, moduleName.trim(), signal);
+      setRegistration(
+        `New module ${added.part} registered from ${stepFile.name}: ${added.added.length} DXF file(s) added to ` +
+          `the parts library (${added.added.map((v) => `${v.file}, ${v.face}`).join('; ')}).`,
+      );
+      handleRemoveStep();
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError && err.errorCode === 'ALREADY_IN_LIBRARY') {
+        // Not a new module: its DXF files are already in the library, so nothing is added and the photo is
+        // matched against the existing DXF files.
+        setRegistration(`${stepFile.name} is not a new module: ${err.message} No DXF file was added.`);
+        handleRemoveStep();
+        return true;
+      }
+      setSubmitError(`The new module could not be registered from ${stepFile.name}: ${describeApiError(err)}`);
+      return false;
+    }
   };
 
   const buildOptions = (): { options: InspectionOptions; error: string | null } => {
     const options: InspectionOptions = {};
-    if (rejectedDrawing) {
+    if (rejectedStep) {
       return {
         options,
-        error:
-          `The drawing ${rejectedDrawing} was rejected. Remove it or choose a DXF/JSON drawing; ` +
-          'the inspection is not run without it.',
+        error: `The STEP file ${rejectedStep} was rejected. Remove it or choose a .step/.stp file.`,
       };
+    }
+    if (stepFile && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(moduleName.trim())) {
+      return { options, error: 'Module name: 1-64 letters, digits, "_", "-" or ".".' };
+    }
+    if (stepFile && profile === 'inspect') {
+      return { options, error: "profile 'inspect' is photo-only and would not use the new module's DXF files." };
     }
     if (profile) options.profile = profile;
     if (mmPerPx.trim()) {
@@ -126,9 +161,6 @@ export const NewInspectionPage: React.FC = () => {
         return { options, error: 'mm_per_px must be a number greater than 0 and at most 1000.' };
       }
       options.mm_per_px = value;
-    }
-    if (profile === 'drawing' && !drawingFile) {
-      return { options, error: "profile 'drawing' needs a drawing file." };
     }
     return { options, error: null };
   };
@@ -139,6 +171,7 @@ export const NewInspectionPage: React.FC = () => {
     setStage(3);
     setDetail(null);
     setRecoveredNotice(null);
+    setRegistration(null);
     scrollTop();
     if (error) {
       setSubmitError(error);
@@ -149,11 +182,13 @@ export const NewInspectionPage: React.FC = () => {
     const controller = new AbortController();
     submitAbortRef.current = controller;
     try {
+      if (!(await registerNewModule(controller.signal))) return;
       const outcome = await submitInspectionWithRecovery(
         {
           image: partImage.rawFile,
           imageName: partImage.fileName,
-          drawing: drawingFile,
+          // no DXF file is sent: the backend selects it from the parts library
+          drawing: null,
           options,
           clientRequestId: newClientRequestId(),
           capture:
@@ -184,7 +219,8 @@ export const NewInspectionPage: React.FC = () => {
 
   const handleResetAll = () => {
     submitAbortRef.current?.abort();
-    handleRemoveDrawing();
+    handleRemoveStep();
+    setRegistration(null);
     if (partImage?.previewUrl.startsWith('blob:')) URL.revokeObjectURL(partImage.previewUrl);
     setPartImage(null);
     setDetail(null);
@@ -248,7 +284,7 @@ export const NewInspectionPage: React.FC = () => {
             <PartCapturePanel
               variant="quick"
               headingId="quick-capture-heading"
-              drawingFileName={drawingFile?.name ?? null}
+              stepFileName={stepFile?.name ?? null}
               partImage={partImage}
               onPartImageChange={handlePartImageChange}
               onRequestScrollToDrawing={() =>
@@ -261,59 +297,74 @@ export const NewInspectionPage: React.FC = () => {
               partHeightMm={partHeightMm}
             />
 
-            {/* Optional drawing → `drawing` field */}
+            {/* Existing modules: DXF file selected by the backend. New module: STEP file → parts library. */}
             <section
               ref={drawingPanelRef}
-              aria-labelledby="drawing-heading"
+              aria-labelledby="step-heading"
               className="scroll-mt-6 rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-6 sm:p-8"
             >
-              <h2 id="drawing-heading" className="font-display text-xl font-bold text-[#17232D]">
-                Reference drawing (optional)
+              <h2 id="step-heading" className="font-display text-xl font-bold text-[#17232D]">
+                New module? Upload STEP file (optional)
               </h2>
               <p className="mt-1 text-xs text-[#647586]">
-                .dxf or .json, up to {formatBytes(MAX_DRAWING_FILE_BYTES)}. Sent with the photo; without a drawing
-                the result is DETECTION ONLY. STEP/STP is not supported yet and is rejected (never run photo-only
-                instead).
+                Existing modules need no file: the backend identifies the part in the photo and selects its DXF file
+                from the parts library automatically. Upload a STEP file (.step or .stp, up to{' '}
+                {formatBytes(MAX_STEP_FILE_BYTES)}) only to register a genuinely new module: the backend converts it
+                into DXF files, adds them to the parts library, and this photo is then inspected against them. A STEP
+                file of a module that is already in the library is not added again.
               </p>
 
-              {drawingFile ? (
-                <div className="mt-5 flex flex-col gap-3 rounded-lg border border-[#DCE3E8] bg-[#E9EFF2] p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-sm font-semibold text-[#17232D]">{drawingFile.name}</p>
-                    <p className="mt-0.5 text-xs text-[#647586] tabular-nums">{formatBytes(drawingFile.size)}</p>
+              {stepFile ? (
+                <div className="mt-5 flex flex-col gap-3 rounded-lg border border-[#DCE3E8] bg-[#E9EFF2] p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-sm font-semibold text-[#17232D]">{stepFile.name}</p>
+                      <p className="mt-0.5 text-xs text-[#647586] tabular-nums">
+                        STEP file · {formatBytes(stepFile.size)}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => stepInputRef.current?.click()}
+                        className="rounded-md border border-[#DCE3E8] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#455563] hover:text-[#17232D]"
+                      >
+                        {t.inspection.stage1ReplaceBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRemoveStep}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#DCE3E8] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#DC5454] hover:border-[#DC5454]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t.inspection.stage1RemoveBtn}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => drawingInputRef.current?.click()}
-                      className="rounded-md border border-[#DCE3E8] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#455563] hover:text-[#17232D]"
-                    >
-                      {t.inspection.stage1ReplaceBtn}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRemoveDrawing}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#DCE3E8] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#DC5454] hover:border-[#DC5454]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t.inspection.stage1RemoveBtn}</span>
-                    </button>
-                  </div>
+                  <label className="text-xs font-medium text-[#455563]">
+                    New module name
+                    <input
+                      value={moduleName}
+                      onChange={(e) => setModuleName(e.target.value)}
+                      maxLength={64}
+                      className="mt-1 w-full rounded-md border border-[#DCE3E8] bg-white px-3 py-2 font-mono text-sm text-[#17232D] focus:border-[#087E8B] focus:outline-none"
+                    />
+                  </label>
                 </div>
               ) : (
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
-                    setIsDraggingDrawing(true);
+                    setIsDraggingStep(true);
                   }}
-                  onDragLeave={() => setIsDraggingDrawing(false)}
+                  onDragLeave={() => setIsDraggingStep(false)}
                   onDrop={(e) => {
                     e.preventDefault();
-                    setIsDraggingDrawing(false);
-                    handleDrawingSelected(e.dataTransfer.files?.[0]);
+                    setIsDraggingStep(false);
+                    handleStepSelected(e.dataTransfer.files?.[0]);
                   }}
                   className={`mt-5 flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
-                    isDraggingDrawing ? 'border-[#087E8B] bg-[#087E8B]/5' : 'border-[#DCE3E8] bg-[#F2F5F7]'
+                    isDraggingStep ? 'border-[#087E8B] bg-[#087E8B]/5' : 'border-[#DCE3E8] bg-[#F2F5F7]'
                   }`}
                 >
                   <div className="rounded-lg bg-[#FFFFFF] p-3 border border-[#DCE3E8] text-[#087E8B]">
@@ -321,29 +372,29 @@ export const NewInspectionPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => drawingInputRef.current?.click()}
+                    onClick={() => stepInputRef.current?.click()}
                     className="mt-4 inline-flex items-center gap-2 rounded-md border border-[#087E8B] bg-[#FFFFFF] px-4 py-2 text-sm font-semibold text-[#087E8B] hover:bg-[#087E8B] hover:text-white transition-colors"
                   >
                     <Upload className="h-4 w-4" aria-hidden="true" />
-                    <span>Choose drawing</span>
+                    <span>Upload STEP File</span>
                   </button>
                 </div>
               )}
               <input
-                ref={drawingInputRef}
+                ref={stepInputRef}
                 type="file"
-                accept=".dxf,.json"
+                accept=".step,.stp"
                 className="hidden"
-                onChange={(e) => handleDrawingSelected(e.target.files?.[0])}
+                onChange={(e) => handleStepSelected(e.target.files?.[0])}
               />
 
-              {drawingError && (
+              {stepError && (
                 <div
                   role="alert"
                   className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#DC5454]/40 bg-[#DC5454]/8 px-4 py-3 text-xs sm:text-sm text-[#DC5454]"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{drawingError}</span>
+                  <span>{stepError}</span>
                 </div>
               )}
             </section>
@@ -362,12 +413,9 @@ export const NewInspectionPage: React.FC = () => {
                     onChange={(e) => setProfile(e.target.value as '' | InspectionProfile)}
                     className="mt-1 w-full rounded-md border border-[#DCE3E8] bg-[#F2F5F7] px-3 py-2 text-sm text-[#17232D] focus:border-[#087E8B] focus:outline-none"
                   >
-                    <option value="">backend default (auto)</option>
-                    <option value="auto">auto</option>
-                    <option value="inspect">inspect (image only)</option>
-                    <option value="drawing" disabled={!drawingFile}>
-                      drawing (needs a drawing)
-                    </option>
+                    <option value="">backend default (auto: select the DXF file from the parts library)</option>
+                    <option value="auto">auto (select the DXF file from the parts library)</option>
+                    <option value="inspect">inspect (image only: no DXF file)</option>
                   </select>
                 </label>
                 <label className="text-xs font-medium text-[#455563]">
@@ -423,7 +471,7 @@ export const NewInspectionPage: React.FC = () => {
             <PartCapturePanel
               variant="stage2"
               headingId="stage2-heading"
-              drawingFileName={drawingFile?.name ?? null}
+              stepFileName={stepFile?.name ?? null}
               partImage={partImage}
               onPartImageChange={handlePartImageChange}
               onBackToDrawing={() => setStage(1)}
@@ -444,7 +492,9 @@ export const NewInspectionPage: React.FC = () => {
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#647586]">
                     <span className="font-mono text-[#17232D]">{partImage.fileName}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono text-[#17232D]">{drawingFile?.name ?? 'no drawing'}</span>
+                    <span className="font-mono text-[#17232D]" data-testid="stage3-dxf">
+                      {headerDxfText(submitting, detail, profile, stepFile)}
+                    </span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +525,11 @@ export const NewInspectionPage: React.FC = () => {
                     <span>{t.inspection.stage3Processing}</span>
                   </div>
                   <p className="text-xs text-[#647586]">
-                    POST /api/v1/inspections runs the engine synchronously; this can take a while.
+                    {stepFile
+                      ? 'Registering the new module from its STEP file (POST /api/v1/library/parts), then '
+                      : ''}
+                    POST /api/v1/inspections selects the DXF file and runs the engine synchronously; this can take a
+                    while.
                   </p>
                 </div>
               )}
@@ -500,10 +554,18 @@ export const NewInspectionPage: React.FC = () => {
               )}
             </section>
 
+            {registration && (
+              <div role="status" data-testid="module-registration" className="rounded-lg border border-[#16A36A]/40 bg-[#16A36A]/8 px-4 py-3 text-xs text-[#17232D]">
+                {registration}
+              </div>
+            )}
             {recoveredNotice && (
               <div role="status" className="rounded-lg border border-[#3985D6]/40 bg-[#3985D6]/10 px-4 py-3 text-xs text-[#17232D]">
                 {recoveredNotice}
               </div>
+            )}
+            {detail && !submitting && isUnidentified(detail.report) && (
+              <NewPartFromStepPanel onAddedRerun={handleSubmit} />
             )}
             {detail && (
               <InspectionResultsView
@@ -521,3 +583,27 @@ export const NewInspectionPage: React.FC = () => {
     </div>
   );
 };
+
+/** The photo was submitted without a drawing and the parts library had no match for it. */
+function isUnidentified(report: unknown): boolean {
+  const ident = (report as { drawing_identification?: { method?: unknown; matched?: unknown } } | null)
+    ?.drawing_identification;
+  return ident?.method === 'automatic_identification' && ident.matched !== true;
+}
+
+/** Stage-3 header: the DXF file the backend actually used, never the operator's (absent) upload. */
+function headerDxfText(
+  submitting: boolean,
+  detail: InspectionDetail | null,
+  profile: string,
+  stepFile: File | null,
+): string {
+  if (submitting) {
+    if (profile === 'inspect') return 'no DXF file (image-only profile)';
+    return stepFile ? `registering ${stepFile.name}, then selecting the DXF file…` : 'selecting the DXF file…';
+  }
+  if (!detail) return '—';
+  const dxf = selectedDxf(detail.report, detail.files, detail.inspection.profile);
+  if (!dxf.name) return dxf.reason;
+  return dxf.auto ? `DXF file ${dxf.name} (selected automatically)` : `DXF file ${dxf.name}`;
+}
