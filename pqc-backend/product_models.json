@@ -1,0 +1,20 @@
+{
+  "schema": "pqc-product-models/1",
+  "description": "The product models supported in this phase and the library drawings (faces) of each. A photo is identified against the drawings; this file only says which product and face a drawing belongs to. It holds no tolerances: approved tolerances belong in a NAME.part.json sidecar next to the drawing.",
+  "models": {
+    "square": {
+      "label": "Square model",
+      "drawings": {
+        "box_front.dxf": "front face (3 holes + square window)",
+        "box_rear.dxf": "rear face (square window, no holes)"
+      }
+    },
+    "circular": {
+      "label": "Circular model",
+      "drawings": {
+        "circular_top.dxf": "top face (20 holes, bore, recess)",
+        "circular_rear.dxf": "rear face (5 holes, bore)"
+      }
+    }
+  }
+}

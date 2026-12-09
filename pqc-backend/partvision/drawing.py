@@ -630,3 +630,19 @@ def render_preview(model, path, title="", caption=True):
     if path:
         im.save(path)
     return im
+
+
+def load_library(paths, tol=None, log=print):
+    """{path: model} for every drawing that loads; the others are reported (log) and skipped. Used by the CLI batch
+    and the backend's drawing identification alike."""
+    models = {}
+    for d in paths:
+        try:
+            m, _notes, _ = load(d, tol)
+            models[d] = m
+            log(f"drawing {d}: {np.ptp(m['outline']['pts'][:, 0]):.1f} x {np.ptp(m['outline']['pts'][:, 1]):.1f} mm, "
+                f"{sum(f['kind'] == 'hole' for f in m['features'])} holes, "
+                f"{sum(f['kind'] == 'opening' for f in m['features'])} openings")
+        except SystemExit as e:
+            log(f"drawing {d}: SKIPPED ({e})")
+    return models

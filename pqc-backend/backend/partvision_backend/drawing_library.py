@@ -81,24 +81,31 @@ def find_by_sha256(drawings: list[Path], sha256: str) -> Path | None:
 def identify_child_entry(image_path: str, drawing_paths: list[str], connection) -> None:
     """Spawn target: match the photo against the library drawings; send a small summary."""
     try:
-        from partvision import batch, matching
+        from partvision import drawing as dwg
+        from partvision import matching
 
         def quiet(*_args, **_kwargs):
             return None
 
-        models = batch.load_drawings(drawing_paths, None, log=quiet)
+        models = dwg.load_library(drawing_paths, None, log=quiet)
         if not models:
-            result = {"ok": True, "drawing": None, "reason": "no loadable library drawing", "candidates": []}
+            result = {"ok": True, "drawing": None, "reason": "no loadable library drawing", "candidates": [],
+                      "status": "not_identified"}
         else:
             m = matching.match(image_path, models, log=quiet)
+            runner = m.runner_up
             result = {
                 "ok": True,
                 "drawing": m.winner.drawing if m.winner else None,
-                "reason": m.reason,
+                "status": m.status,
+                "reason": m.reason or ("ambiguous" if m.ambiguous else None),
                 "score": float(m.winner.score) if m.winner else (float(m.best.score) if m.best else None),
                 "margin": float(m.margin) if m.margin is not None else None,
-                "candidates": [{"drawing": os.path.basename(c.drawing), "score": round(float(c.score), 4)}
-                               for c in m.candidates[:10]],
+                "runner_up": ({"drawing": os.path.basename(runner.drawing), "score": round(float(runner.score), 4),
+                               "accepted": matching.accepted(runner)} if runner is not None else None),
+                "candidates": [{"drawing": os.path.basename(c.drawing), "score": round(float(c.score), 4),
+                                "accepted": matching.accepted(c)} for c in m.candidates[:10]],
+                "skipped_by_shape_screen": [os.path.basename(d) for d in m.skipped],
             }
     except BaseException as exc:  # noqa: BLE001 - identification failure must never fail the inspection
         result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
@@ -166,7 +173,9 @@ async def identify_drawing(image_path: Path, drawings: list[Path], *, timeout_se
     """Which library drawing shows this part? Never raises. Returns
     {"attempted", "method", "library_size", "drawing" (Path | None), "name", "score", "margin", "reason", "candidates"}."""
     summary = {"attempted": True, "method": "automatic_identification", "library_size": len(drawings),
-               "drawing": None, "name": None, "score": None, "margin": None, "reason": None, "candidates": []}
+               "drawing": None, "name": None, "status": "not_identified", "score": None, "margin": None,
+               "reason": None, "runner_up": None, "candidates": [], "skipped_by_shape_screen": [],
+               "product_model": None}
     if not drawings:
         summary.update(attempted=False, reason="the drawing library is empty")
         return summary
@@ -191,15 +200,37 @@ async def identify_drawing(image_path: Path, drawings: list[Path], *, timeout_se
     if winner is not None and winner not in allowed:  # only ever a drawing we offered
         summary["reason"] = "identification returned an unknown drawing"
         return summary
+    status = message.get("status") if message.get("status") in ("identified", "ambiguous", "not_identified") \
+        else ("identified" if winner else "not_identified")
     summary.update(
         drawing=allowed.get(winner) if winner else None,
         name=Path(winner).name if winner else None,
+        status=status,
         score=message.get("score"),
         margin=message.get("margin"),
         reason=message.get("reason"),
+        runner_up=message.get("runner_up"),
         candidates=message.get("candidates") or [],
+        skipped_by_shape_screen=message.get("skipped_by_shape_screen") or [],
+        product_model=product_model(winner) if winner else None,
     )
+    runner = summary["runner_up"] or {}
+    if status == "ambiguous" and runner.get("drawing"):
+        same = product_model(runner["drawing"])
+        summary["ambiguous_between_products"] = not (same and summary["product_model"]
+                                                     and same["model"] == summary["product_model"]["model"])
     return summary
+
+
+def product_model(drawing) -> dict | None:
+    """Product model and face of a library drawing (partvision/products.py, product_models.json); never raises."""
+    try:
+        from partvision import products
+
+        return products.product_of(drawing)
+    except Exception:  # noqa: BLE001 - a broken mapping file must not fail an inspection
+        log.exception("Could not read the product model mapping")
+        return None
 
 
 def public_identification(summary: dict | None) -> dict | None:
@@ -208,6 +239,8 @@ def public_identification(summary: dict | None) -> dict | None:
         return None
     out = {k: v for k, v in summary.items() if k != "drawing"}
     out["matched"] = summary.get("name") is not None
+    if out.get("name") and "product_model" not in out:
+        out["product_model"] = product_model(out["name"])
     return out
 
 

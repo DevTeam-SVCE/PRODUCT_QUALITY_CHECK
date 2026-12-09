@@ -103,35 +103,10 @@ def assess_alignment(image_path: str, drawing_path: str, data: dict) -> dict:
     drawing explains; thresholds in config "matching", established on the matching benchmark) instead of new
     thresholds. Never raises: a failed assessment is reported as not reliable."""
     try:
-        from types import SimpleNamespace
-
         from partvision import drawing as dwg
         from partvision import matching
-        from partvision.config import C
 
-        model = dwg.load(drawing_path)[0]
-        coverage = matching.hole_coverage(image_path, data, model)
-        score, parts = matching.match_score(data, coverage)
-        parts = {k: float(v) for k, v in parts.items()}
-        candidate = SimpleNamespace(score=float(score), parts={
-            **parts, "photo_holes_on_part": int(coverage[1]), "explained_by_drawing": int(coverage[2])})
-        failed = matching.rejections(candidate)
-        k = C["matching"]
-        return {
-            "evaluated": True,
-            "reliable": not failed,
-            "score": float(score),
-            "parts": parts,
-            "photo_holes_on_part": int(coverage[1]),
-            "explained_by_drawing": int(coverage[2]),
-            "failed_criteria": failed,
-            "criteria": {
-                "rule": "partvision.matching acceptance (matching benchmark)",
-                "min_match_score": k["min_match_score"],
-                "min_detected_fraction": k["min_detected_fraction"],
-                "min_hole_coverage": k["min_hole_coverage"],
-            },
-        }
+        return matching.assess_alignment(image_path, data, dwg.load(drawing_path)[0])
     except BaseException as exc:  # noqa: BLE001 - the inspection must not fail because the assessment did
         return {"evaluated": False, "reliable": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
 
@@ -151,6 +126,11 @@ def engine_child_entry(
         if drawing_path is not None and isinstance(report.data.get("drawing"), dict):
             # report.write() serialises the engine context, so the assessment goes into ctx.data
             report.ctx.data["alignment_assessment"] = assess_alignment(image_path, drawing_path, report.data)
+        from partvision import report_contract
+
+        problems = report_contract.check(report.data)
+        if problems:  # recorded, not fatal: the QC rules treat missing evidence as not verified
+            report.ctx.data["report_contract_problems"] = problems[:50]
         paths = report.write(output_dir, name="inspection")
         result = {
             "ok": True,

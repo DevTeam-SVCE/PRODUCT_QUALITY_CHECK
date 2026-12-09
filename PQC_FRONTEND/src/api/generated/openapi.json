@@ -1575,6 +1575,22 @@
             "default": null,
             "title": "Alignment"
           },
+          "comparison_doubts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why the comparison with the drawing is in doubt (mirror image, ambiguous alignment or identification): nothing is confirmed while any is present.",
+            "title": "Comparison Doubts"
+          },
           "feature_counts": {
             "anyOf": [
               {
@@ -1589,6 +1605,20 @@
             ],
             "default": null,
             "title": "Feature Counts"
+          },
+          "identification": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Drawing identification used for this verdict: status identified / ambiguous / not_identified, scores and the product model.",
+            "title": "Identification"
           },
           "reasons": {
             "items": {
@@ -1612,6 +1642,20 @@
           "rule_version": {
             "title": "Rule Version",
             "type": "string"
+          },
+          "tolerances": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tolerance source of the judged features: counts per source and the features without an approved tolerance.",
+            "title": "Tolerances"
           },
           "verdict": {
             "enum": [

@@ -13,6 +13,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 # STEP/STP is rejected explicitly by the inspection API (STEP_NOT_SUPPORTED) until the parts library (Phase 1).
 DEFAULT_DRAWING_EXTENSIONS = (".dxf", ".json")
+PLACEHOLDER_PASSWORD = "replace-this-password"  # the example value of .env.example
 
 
 def _default_data_dir():
@@ -62,11 +63,34 @@ class Settings(BaseSettings):
     # identified drawing is used. Read-only; may live inside the repository. Unset/missing folder = no library.
     drawing_library_dir: Path | None = Field(default_factory=lambda: REPOSITORY_ROOT / "dxf_files")
     identification_timeout_seconds: int = Field(default=300, ge=1, le=86400)
+    # Which product model (Square / Circular) and face each library drawing is (partvision/products.py).
+    product_models_file: Path = Field(default_factory=lambda: REPOSITORY_ROOT / "product_models.json")
     # Parts added through the app (POST /api/v1/library/parts from a STEP model) are written here; matched like
     # drawing_library_dir. Unset = {data_dir}/parts_library.
     parts_library_dir: Path | None = None
     step_conversion_timeout_seconds: int = Field(default=600, ge=1, le=86400)
     max_step_upload_bytes: int = Field(default=100 * 1024 * 1024, gt=0, le=2_147_483_647)
+
+    def configuration_problems(self) -> list[str]:
+        """Configuration that will not work, in words an operator can act on ([] = fine). Never contains secrets."""
+        problems = []
+        url = self.database_url.get_secret_value()
+        if not url.strip():
+            problems.append("PQC_DATABASE_URL is empty: set it in pqc-backend/.env (see .env.example).")
+        elif PLACEHOLDER_PASSWORD in url:
+            problems.append("PQC_DATABASE_URL still has the example password: set the real PostgreSQL connection in "
+                            "pqc-backend/.env (see .env.example).")
+        elif not url.startswith(("postgresql://", "postgresql+psycopg://")):
+            problems.append("PQC_DATABASE_URL must be a PostgreSQL URL (postgresql+psycopg://user:password@host:port/db).")
+        if self.drawing_library_dir is not None and not Path(self.drawing_library_dir).is_dir():
+            problems.append(f"PQC_DRAWING_LIBRARY_DIR {self.drawing_library_dir} is not a folder: photos submitted "
+                            "without a drawing cannot be identified.")
+        if not Path(self.product_models_file).is_file():
+            problems.append(f"PQC_PRODUCT_MODELS_FILE {self.product_models_file} does not exist: identified drawings "
+                            "are not mapped to their product model.")
+        if not self.cors_origins:
+            problems.append("PQC_CORS_ORIGINS is empty: a browser frontend on another origin cannot call the API.")
+        return problems
 
     def user_parts_library(self) -> Path:
         return Path(self.parts_library_dir) if self.parts_library_dir else Path(self.data_dir) / "parts_library"

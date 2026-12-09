@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from ... import qc
 from ... import drawing_library
+from ... import inspection_service
 from ...capture_sessions import get_capture_manager
 from ...db.models import File, Inspection, InspectionFeatureResult
 from ...db.session import get_session_factory
@@ -481,8 +482,7 @@ def public_verdict(verdict: dict | None) -> dict | None:
     """The verdict object returned by the API (per-feature QC statuses are on the measurement rows)."""
     if not verdict:
         return None
-    return {k: verdict.get(k) for k in ("verdict", "rule_version", "reasons", "feature_counts", "alignment",
-                                        "required_features")}
+    return {k: verdict.get(k) for k in qc.PUBLIC_VERDICT_KEYS if k in verdict}
 
 
 def _api_error_for_processing_failure(failure: ProcessingFailure) -> APIError:
@@ -622,23 +622,18 @@ async def submit_inspection(
 
         # Parts library: with no drawing uploaded (profile auto), identify the part and use its library drawing;
         # an uploaded drawing byte-identical to a library drawing is run from the library (approved tolerances).
-        library = await asyncio.to_thread(drawing_library.list_drawings, settings.library_dirs())
-        engine_drawing_path = drawing_upload.path if drawing_upload else None
-        identification = None
-        if drawing_upload is None and parsed_options.profile == "auto" and library:
-            identification = await drawing_library.identify_drawing(
-                image_upload.path, library, timeout_seconds=settings.identification_timeout_seconds)
-            if identification["drawing"] is not None:
-                drawing_upload = await asyncio.to_thread(
-                    _store_library_drawing, identification["drawing"], inspection_id, storage)
-                stored.append(drawing_upload)
-                engine_drawing_path = identification["drawing"]
-        elif drawing_upload is not None and library:
-            library_match = await asyncio.to_thread(drawing_library.find_by_sha256, library, drawing_upload.sha256)
-            if library_match is not None:
-                engine_drawing_path = library_match
-                identification = {"attempted": False, "method": "uploaded_library_drawing",
-                                  "library_size": len(library), "name": library_match.name}
+        async def store_library_drawing(path):
+            upload = await asyncio.to_thread(_store_library_drawing, path, inspection_id, storage)
+            stored.append(upload)
+            return upload
+
+        selection = await inspection_service.select_drawing(
+            library_dirs=settings.library_dirs(), profile=parsed_options.profile, image_path=image_upload.path,
+            drawing_upload=drawing_upload, identification_timeout=settings.identification_timeout_seconds,
+            store_library_drawing=store_library_drawing)
+        drawing_upload = selection.drawing_upload
+        engine_drawing_path = selection.engine_drawing_path
+        identification = selection.identification
 
         # Scale source: a capture counts only if the uploaded image is exactly that capture's rectified image.
         capture_evidence = capture_reference = None
@@ -734,13 +729,7 @@ async def submit_inspection(
             raise RuntimeError("The processing service returned an unsupported outcome.")
 
         # Overall QC verdict: computed here, by the backend, from the engine's evidence and the scale source.
-        scale = qc.finish_scale(scale_info, outcome.report)
-        verdict = qc.evaluate(outcome.report, has_drawing=drawing_upload is not None, scale=scale)
-        if identification and identification.get("method") == "automatic_identification" \
-                and identification.get("drawing") is None:
-            verdict["reasons"].append(
-                "no drawing uploaded and the part was not identified in the drawing library "
-                f"({identification.get('reason') or 'no match'}); attach the drawing to check it")
+        verdict, scale = inspection_service.decide_verdict(outcome.report, selection, scale_info)
         outcome = dataclasses.replace(
             outcome,
             result_status=verdict["verdict"],

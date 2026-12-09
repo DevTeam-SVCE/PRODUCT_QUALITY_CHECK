@@ -92,18 +92,8 @@ def _parser():
 
 
 def load_drawings(paths, tol, log=print):
-    """{path: model} for every drawing that loads; the others are reported and skipped."""
-    models = {}
-    for d in paths:
-        try:
-            m, notes, _ = dwg.load(d, tol)
-            models[d] = m
-            log(f"drawing {d}: {np.ptp(m['outline']['pts'][:, 0]):.1f} x {np.ptp(m['outline']['pts'][:, 1]):.1f} mm, "
-                f"{sum(f['kind'] == 'hole' for f in m['features'])} holes, "
-                f"{sum(f['kind'] == 'opening' for f in m['features'])} openings")
-        except SystemExit as e:
-            log(f"drawing {d}: SKIPPED ({e})")
-    return models
+    """{path: model} for every drawing that loads (partvision.drawing.load_library)."""
+    return dwg.load_library(paths, tol, log=log)
 
 
 _COLOUR = {"OK": "32", "DETECTED": "33", "DEVIATES": "31", "MISSING": "35", "UNKNOWN": "1;31",
@@ -164,11 +154,55 @@ def _print_unknown_part(rep, colour=False):
         print("   (no holes or openings found)")
 
 
+def cli_scale(photo, rep):
+    """Scale source of a CLI inspection, decided by the same rules as the API (partvision.qc.resolve_scale): the
+    capture calibration sidecar next to the photo (IMAGE_STEM.calib.json) if there is one, else drawing_fit."""
+    from . import qc
+    calib = api.load_calibration(photo)
+    capture = None
+    if calib:
+        cap, cam = calib.get("capture") or {}, calib.get("camera") or {}
+        capture = {"mm_per_px": float(calib["mm_per_px"]), "lens_calibrated": bool(cam.get("intrinsics_file")),
+                   "manual": bool(cap.get("manual")), "failing_checks_at_capture": list(cap.get("failing_checks_at_capture")
+                                                                                     or []),
+                   "source": "local calibration sidecar"}
+    _, info = qc.resolve_scale({}, True, capture, None)
+    if capture is not None:
+        info["issues"].append("calibration read from the local sidecar file (not hash-verified as in the API)")
+    return qc.finish_scale(info, rep)
+
+
+def qc_verdict(m, w):
+    """The QC verdict (partvision.qc.evaluate: the rules of the API) of a matched photo; also stored in its report."""
+    from . import qc
+    rejected = matching.rejections(w)
+    w.report.ctx.data["alignment_assessment"] = {
+        "evaluated": True, "reliable": not rejected, "score": float(w.score), "failed_criteria": rejected,
+        "criteria": {"rule": "partvision.matching acceptance (matching benchmark)"}}
+    runner = m.runner_up
+    ident = {"status": m.status, "name": os.path.basename(w.drawing), "score": round(float(w.score), 4),
+             "margin": None if m.margin is None else round(float(m.margin), 4),
+             "runner_up": None if runner is None else {"drawing": os.path.basename(runner.drawing),
+                                                       "score": round(float(runner.score), 4)}}
+    if m.forced:
+        ident["status"] = "forced"
+    from .products import product_of
+    ident["product_model"] = product_of(w.drawing)
+    rep = w.report.ctx.data
+    scale = cli_scale(m.photo, rep)
+    v = qc.evaluate(rep, has_drawing=True, scale=scale, identification=ident)
+    rep["qc_verdict"] = {k: v.get(k) for k in qc.PUBLIC_VERDICT_KEYS if k in v}
+    rep["qc_scale"] = scale
+    w.report._data = None  # the report dict is rebuilt from ctx.data when written
+    return v
+
+
 def write_result(m, out, data, cfg, stem, colour=False):
     """Write one photo's files from its matching.Match and return its summary entry."""
     image = os.path.join(out, stem + ".png")
     if m.reason == "no part":
-        return dict(photo=m.photo, drawing=None, score=0.0)
+        print("   FAILED: no part found in the photo")
+        return dict(photo=m.photo, drawing=None, score=0.0, qc_verdict="FAILED", error="no part found in the photo")
     if m.winner is None:
         if m.reason == "no candidate":  # every candidate failed (or was ruled out by size)
             print("   NO MATCHING DRAWING: UNKNOWN PART. Writing the drawing-free analysis instead.")
@@ -179,12 +213,14 @@ def write_result(m, out, data, cfg, stem, colour=False):
                   f"{'; '.join(matching.rejections(b))}). Writing the drawing-free analysis instead.")
             entry = dict(photo=m.photo, drawing=None, best=b.drawing, score=round(b.score, 3), score_parts=b.parts,
                          image=image)
+        entry["qc_verdict"] = "DETECTION_ONLY"
         rep = api.inspect(m.photo, config=cfg)
         rep.write(out, name=f"{stem}_analysis", out_image=image, data_dir=data)
         _print_unknown_part(rep, colour)
         entry["unknown_part"] = True
         return entry
     w = m.winner
+    verdict = qc_verdict(m, w)
     w.report.write(out, name=f"{stem}_drawing_check", out_image=image, data_dir=data)
     for c in m.candidates:  # free the losers' images and contexts
         if c is not w:
@@ -198,12 +234,17 @@ def write_result(m, out, data, cfg, stem, colour=False):
           is not None else "") + f"): detected {dd['detected']['found']}/{dd['detected']['checked']}; {counts}")
     al = alignment(w.data)
     print("   " + _alignment_text(al))
+    print(f"   QC VERDICT: {verdict['verdict']}" + (f" (identification {m.status})" if m.status != "identified" else ""))
+    for r in verdict["reasons"][:6]:
+        print(f"      - {r}")
     if C["output"]["terminal_features"]:
         print_features(w.report, colour)
     return dict(photo=m.photo, drawing=w.drawing, score=round(w.score, 3), score_parts=w.parts,
                 margin_to_next=None if margin is None else round(margin, 3),
                 detected=dd["detected"], status_counts=dd["status_counts"], image=image, alignment=al,
-                unknown_features=[r["id"] for r in dd["results"] if r.get("status") == "UNKNOWN"])
+                unknown_features=[r["id"] for r in dd["results"] if r.get("status") == "UNKNOWN"],
+                identification=m.status, qc_verdict=verdict["verdict"], qc_reasons=verdict["reasons"],
+                qc_feature_counts=verdict.get("feature_counts"))
 
 
 def run(photos, drawings, out, *, tol=None, config=None, pairs=None, keep=False, jobs=None):
@@ -247,8 +288,13 @@ def _run(photos, drawings, out, tol, cfg, pairs, keep, jobs):
         fd = forced.get(os.path.basename(photo))
         if fd:
             print(f"   pairing forced by {pairs}: {fd}")
-        m = matching.match(photo, models, config=cfg, tol=tol, forced_drawing=fd)
-        summary.append(write_result(m, out, data, cfg, stem, colour))
+        try:
+            m = matching.match(photo, models, config=cfg, tol=tol, forced_drawing=fd)
+            summary.append(write_result(m, out, data, cfg, stem, colour))
+        except Exception as exc:  # noqa: BLE001 - one bad photo must not stop the batch: it is reported FAILED
+            print(f"   FAILED: {type(exc).__name__}: {exc}")
+            summary.append(dict(photo=photo, drawing=None, score=0.0, qc_verdict="FAILED",
+                                error=f"{type(exc).__name__}: {exc}"[:300]))
 
     # Photos are independent: check them in parallel, one process each, and print each photo's log in order.
     jobs = max(1, min(jobs or os.cpu_count() or 1, len(photos)))
@@ -271,23 +317,24 @@ def _run(photos, drawings, out, tol, cfg, pairs, keep, jobs):
     with open(os.path.join(out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1, default=str)
     w = max([28] + [len(os.path.basename(s_["photo"])) + 1 for s_ in summary])
-    print(f"\n{'photo':<{w}} {'drawing':<22} score  align(outline/holes)  detected  unknown  result")
+    print(f"\n{'photo':<{w}} {'drawing':<22} {'QC verdict':<15} score  align(outline/holes)  detected  unknown  result")
     for s_ in summary:
         name = os.path.basename(s_["photo"])
         if s_.get("drawing"):
             al = s_.get("alignment") or {}
             hol = "n/a" if al.get("holes_on_target") is None else f"{al['holes_on_target']:.0%}"
             unk = s_.get("unknown_features") or []
-            print(f"{name:<{w}} {os.path.basename(s_['drawing']):<22} {s_['score']:.2f}   "
+            print(f"{name:<{w}} {os.path.basename(s_['drawing']):<22} {s_.get('qc_verdict', '-'):<15} {s_['score']:.2f}   "
                   f"{al.get('outline_overlap', 0):>4.0%} / {hol:<4}           "
                   f"{s_['detected']['found']:>2}/{s_['detected']['checked']:<4}   "
                   + _paint(f"{len(unk):>3}", "UNKNOWN" if unk else "", colour) + "      "
                   + ", ".join(f"{v} {k}" for k, v in s_["status_counts"].items()))
         else:
             print(f"{name:<{w}} " + _paint(f"{'UNKNOWN PART (no DXF)':<22}", "UNKNOWN", colour)
-                  + f" {s_['score']:.2f}")
+                  + f" {s_.get('qc_verdict', 'DETECTION_ONLY'):<15} {s_['score']:.2f}")
     if C["verification"]["enabled"]:
-        print("\nVERDICT vs the drawing (details: " + os.path.join(out, C["verification"]["folder"], "verdict.txt") + ")")
+        print("\nDRAWING CONSISTENCY (informative; the QC verdict above decides. Details: "
+              + os.path.join(out, C["verification"]["folder"], "verdict.txt") + ")")
         print("\n".join(vlines[-len(summary) - 1:]))
     print(f"\nimages: {out}/<photo>.png   data: {data}/   summary: {out}/summary.json")
     return summary

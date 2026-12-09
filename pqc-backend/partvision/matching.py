@@ -8,6 +8,7 @@ Steps, each a function of its own:
   1. screen()          - silhouette vs every drawing outline (Hu-moment shape distance), best first
   2. evaluate()        - the full drawing check (api.inspect) against one candidate, scored
   3. pick()            - best score, the calibrated-size tie-break, and the acceptance thresholds
+  4. ambiguity         - two acceptable drawings within matching.ambiguity_margin: Match.status "ambiguous"
 
 The score is pluggable: SCORERS holds named scoring functions (@scorer("name")) and config matching.scorer
 chooses one. A scorer takes (report_dict, coverage) and returns (score in [0, 1], parts dict).
@@ -201,6 +202,7 @@ class Match:
     best: Candidate = None              # best scored candidate, accepted or not
     reason: str = None                  # None, "no part", "no candidate", "below threshold"
     forced: bool = False
+    skipped: list = field(default_factory=list)   # drawings the shape screen ruled out (not fully checked)
 
     @property
     def margin(self):
@@ -209,21 +211,61 @@ class Match:
             return None
         return self.winner.score - self.candidates[1].score
 
+    @property
+    def runner_up(self):
+        """The next best candidate after the winner (None with one candidate)."""
+        return self.candidates[1] if self.winner is not None and len(self.candidates) >= 2 else None
 
-def screen(photo, models, log=print):
-    """Drawings worth a full check, best shape match first; None when the photo shows no part."""
+    @property
+    def ambiguous(self):
+        """Two acceptable drawings score within matching.ambiguity_margin of each other: the photo does not
+        decide between them (e.g. the front and the rear face of a part that look alike in this photo)."""
+        r = self.runner_up
+        return bool(r is not None and not self.forced and accepted(r)
+                    and self.margin < float(C["matching"]["ambiguity_margin"]))
+
+    @property
+    def status(self):
+        """identified / ambiguous / not_identified."""
+        if self.winner is None:
+            return "not_identified"
+        return "ambiguous" if self.ambiguous else "identified"
+
+
+def prune(shape_d):
+    """Drawings the shape screen rules out: only when the best outline is a clear match (distance at most
+    screen_prune.max_best_distance), drawings whose distance is both min_ratio x and min_gap above the best one.
+    Returns the set of ruled-out drawings."""
+    k = C["matching"]["screen_prune"]
+    if not k["enabled"] or not shape_d:
+        return set()
+    best = min(shape_d.values())
+    if best > k["max_best_distance"]:
+        return set()
+    limit = max(k["min_ratio"] * best, best + k["min_gap"])
+    return {d for d, v in shape_d.items() if v > limit}
+
+
+def screen(photo, models, log=print, *, with_skipped=False):
+    """Drawings worth a full check, best shape match first; None when the photo shows no part.
+    with_skipped: return (candidates, ruled-out drawings) instead."""
     sil, _ = silhouette(photo)
     if sil is None:
         return None
     shape_d = {d: cv2.matchShapes(sil, outline_contour(m), cv2.CONTOURS_MATCH_I2, 0) for d, m in models.items()}
     ranked = sorted(shape_d, key=shape_d.get)
-    if len(ranked) <= int(C["matching"]["check_all_up_to"]):
-        cands = ranked  # few drawings: check them all; the screen only orders them
+    ruled_out = prune(shape_d)
+    kept = [d for d in ranked if d not in ruled_out]
+    if len(kept) <= int(C["matching"]["check_all_up_to"]):
+        cands = kept  # few drawings: check them all; the screen only orders them
     else:
-        cands = ranked[:max(1, int(C["matching"]["full_check_candidates"]))]
+        cands = kept[:max(1, int(C["matching"]["full_check_candidates"]))]
+    skipped = [d for d in ranked if d not in cands]
     log("   shape screen: " + ", ".join(f"{os.path.basename(d)} {shape_d[d]:.3f}" for d in ranked)
-        + f"  -> full check: {', '.join(os.path.basename(c) for c in cands)}")
-    return cands
+        + f"  -> full check: {', '.join(os.path.basename(c) for c in cands)}"
+        + (f"  (outline clearly different: {', '.join(os.path.basename(d) for d in ranked if d in ruled_out)})"
+           if ruled_out else ""))
+    return (cands, skipped) if with_skipped else cands
 
 
 def evaluate(photo, drawing, model, *, config=None, tol=None, forced=False, log=print):
@@ -297,25 +339,59 @@ def accepted(c):
     return not rejections(c)
 
 
+def assess_alignment(photo, rep, model):
+    """Is this drawing reliably aligned onto this photo? The matching acceptance rule (rejections()) applied to
+    one finished drawing check (rep: its report dict, model: the drawing model). Returns a JSON-safe dict."""
+    from types import SimpleNamespace
+    coverage = hole_coverage(photo, rep, model)
+    score, parts = match_score(rep, coverage)
+    parts = {k: float(v) for k, v in parts.items()}
+    cand = SimpleNamespace(score=float(score), parts={**parts, "photo_holes_on_part": int(coverage[1]),
+                                                      "explained_by_drawing": int(coverage[2])})
+    failed = rejections(cand)
+    k = C["matching"]
+    return {"evaluated": True, "reliable": not failed, "score": float(score), "parts": parts,
+            "photo_holes_on_part": int(coverage[1]), "explained_by_drawing": int(coverage[2]),
+            "failed_criteria": failed,
+            "criteria": {"rule": "partvision.matching acceptance (matching benchmark)",
+                         "min_match_score": k["min_match_score"], "min_detected_fraction": k["min_detected_fraction"],
+                         "min_hole_coverage": k["min_hole_coverage"]}}
+
+
 def match(photo, models, *, config=None, tol=None, forced_drawing=None, log=print):
     """Match one photo against the loaded drawings {path: model}. forced_drawing: check only that drawing and
     accept it whatever its score. Returns a Match."""
+    skipped = []
     if forced_drawing:
         cands = [forced_drawing]
     else:
-        cands = screen(photo, models, log)
-        if cands is None:
+        screened = screen(photo, models, log, with_skipped=True)
+        if screened is None:
             log("   no part found in the photo; skipped")
             return Match(photo, reason="no part")
-    scored = [c for c in (evaluate(photo, d, models.get(d), config=config, tol=tol, forced=bool(forced_drawing),
-                                   log=log) for d in cands) if c is not None]
+        cands, skipped = screened
+
+    def run(drawings):
+        return [c for c in (evaluate(photo, d, models.get(d), config=config, tol=tol, forced=bool(forced_drawing),
+                                     log=log) for d in drawings) if c is not None]
+
+    scored = run(cands)
+    if skipped and not any(accepted(c) for c in scored):
+        # nothing acceptable among the screened drawings: check the ruled-out ones too before giving up
+        log("   no screened drawing accepted: checking the drawings the shape screen ruled out")
+        scored += run(skipped)
+        skipped = []
     if not scored:
-        return Match(photo, reason="no candidate", forced=bool(forced_drawing))
+        return Match(photo, reason="no candidate", forced=bool(forced_drawing), skipped=skipped)
     scored.sort(key=lambda c: -c.score)
     scored = size_tiebreak(scored, log)
-    m = Match(photo, candidates=scored, best=scored[0], forced=bool(forced_drawing))
+    m = Match(photo, candidates=scored, best=scored[0], forced=bool(forced_drawing), skipped=skipped)
     if accepted(scored[0]) or forced_drawing:
         m.winner = scored[0]
+        if m.ambiguous:
+            log(f"   AMBIGUOUS: {os.path.basename(m.winner.drawing)} {m.winner.score:.2f} vs "
+                f"{os.path.basename(m.runner_up.drawing)} {m.runner_up.score:.2f} (margin {m.margin:.3f} < "
+                f"{C['matching']['ambiguity_margin']})")
     else:
         m.reason = "below threshold"
     return m

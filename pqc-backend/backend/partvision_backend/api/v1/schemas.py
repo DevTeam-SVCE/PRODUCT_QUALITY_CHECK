@@ -22,6 +22,15 @@ class QCVerdict(BaseModel):
     feature_counts: dict[str, int] | None = None
     alignment: dict[str, Any] | None = None
     required_features: str | None = None
+    comparison_doubts: list[str] | None = Field(
+        default=None, description="Why the comparison with the drawing is in doubt (mirror image, ambiguous "
+                                  "alignment or identification): nothing is confirmed while any is present.")
+    tolerances: dict[str, Any] | None = Field(
+        default=None, description="Tolerance source of the judged features: counts per source and the features "
+                                  "without an approved tolerance.")
+    identification: dict[str, Any] | None = Field(
+        default=None, description="Drawing identification used for this verdict: status identified / ambiguous / "
+                                  "not_identified, scores and the product model.")
 
 
 class ScaleUnits(BaseModel):

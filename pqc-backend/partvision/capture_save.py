@@ -25,6 +25,9 @@ def _jsonable(o):
     raise TypeError(type(o))
 
 
+jsonable = _jsonable  # public name (the backend serialises capture results with it)
+
+
 def finalize_capture(job, cfg, intr, save_dir, source_desc=""):
     """Full-resolution processing of the captured frame. Writes, in save_dir/<id>/:
         <id>_original.png            the frame exactly as captured

@@ -365,10 +365,15 @@ def check_opening(ctx, f, sim):
     return out
 
 
-def check_contour(ctx, f, sim, band):
-    """Edge-based check of an inner contour (recess/step/opening edge) along its normals."""
+def check_contour(ctx, f, sim, band, holes=()):
+    """Edge-based check of an inner contour (recess/step/opening edge) along its normals. holes: drawing holes
+    (mm) whose rims lie within the search band; their edges are not taken for the contour's edge."""
     ke = _k("edges")
     poly = sim(_resample(f["pts"], ke["contour_samples"]))
-    off, st = edge_offsets(ctx, poly, band, None)
+    avoid = []
+    for h in holes:
+        (x, y), = sim(np.array([[h["cx"], h["cy"]]]))
+        avoid.append((x, y, h["d"] / 2 * sim.local_scale(h["cx"], h["cy"])))
+    off, st = edge_offsets(ctx, poly, band, None, avoid=avoid)
     found = st >= max(ke["contour_strong_min"], ke["strong_frac"] * float(np.median(st)))
     return dict(exp_poly=poly, off=off, found=found, meas=(poly + off[:, None] * _normals(poly)))

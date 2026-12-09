@@ -18,9 +18,11 @@ def rot(axis, deg):
 
 
 def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_rot=0.0, seed=1,
-               sheet_gray=232, bg_gray=150, part_gray=55, occluder=None):
+               sheet_gray=232, bg_gray=150, part_gray=55, occluder=None, recess_gray=None):
     """Texture in mm coordinates (sheet corner 0 at the origin). part: drawing model (partvision.drawing.load).
-    occluder: polygon in sheet mm drawn on top (a hand / object covering part of an edge)."""
+    occluder: polygon in sheet mm drawn on top (a hand / object covering part of an edge).
+    recess_gray: draw an opening that encloses other features (a recess with a floor, e.g. circular_top's W1) in
+    this gray instead of as a through-opening, so the holes on its floor stay visible (None: through-opening)."""
     rng = np.random.default_rng(seed)
     W, H = int(WORLD_MM[0] * WORLD_PPM), int(WORLD_MM[1] * WORLD_PPM)
     low = cv2.resize(rng.normal(0, 1, (24, 24)).astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC)
@@ -46,12 +48,17 @@ def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_
         for f in part["features"]:
             if f["kind"] != "opening":
                 continue
+            fill = float(sheet_gray)
+            if recess_gray is not None:
+                from partvision.drawing_check.common import _encloses
+                if _encloses(f, part):
+                    fill = float(recess_gray)
             if "pts" in f and f["pts"] is not None and len(f["pts"]) >= 3:
-                cv2.fillPoly(img, [P(place(f["pts"]))], float(sheet_gray), cv2.LINE_AA, 4)
+                cv2.fillPoly(img, [P(place(f["pts"]))], fill, cv2.LINE_AA, 4)
             else:
                 ctr = place([[f["cx"], f["cy"]]])[0]
                 cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
-                           float(sheet_gray), -1, cv2.LINE_AA, 4)
+                           fill, -1, cv2.LINE_AA, 4)
         for f in part["features"]:
             if f["kind"] != "ring":
                 continue
@@ -116,3 +123,31 @@ class Camera:
         img = img * gain + offset + np.random.default_rng(seed).normal(0, noise, img.shape)
         g = np.clip(img, 0, 255).astype(np.uint8)
         return cv2.merge([g, g, g])
+
+
+def render_part_photo(model, path, *, rot=17.0, k=1.0, sheet_mm=260.0, seed=3, recess_gray=120):
+    """SYNTHETIC top-down 'photo' of a drawing model (partvision.drawing.load) on a white sheet, exactly
+    WORLD_PPM px/mm (0.25 mm/px), for drawing-check tests with seeded defects: modify a copy of the model
+    (move/resize/remove/add holes), render it and inspect it against the ORIGINAL drawing. k scales the whole part
+    about its centre (a uniformly oversized part). Writes `path` (PNG) and returns it.
+    A synthetic render has ideal edges and lighting: it shows what the pipeline can detect, never real accuracy."""
+    import copy
+    m = copy.deepcopy(model)
+    if k != 1.0:
+        c = m["outline"]["pts"].mean(0)
+        m["outline"]["pts"] = (m["outline"]["pts"] - c) * k + c
+        for f in m["features"]:
+            if "cx" in f:
+                f["cx"], f["cy"] = (np.array([f["cx"], f["cy"]]) - c) * k + c
+            if f.get("d"):
+                f["d"] *= k
+            if f.get("pts") is not None:
+                f["pts"] = (np.asarray(f["pts"]) - c) * k + c
+    world = make_world(sheet_mm=(sheet_mm, sheet_mm), part=m, part_at=(sheet_mm / 2, sheet_mm / 2), part_rot=rot,
+                       seed=seed, recess_gray=recess_gray)
+    x0, y0 = int(ORIGIN_MM[0] * WORLD_PPM), int(ORIGIN_MM[1] * WORLD_PPM)
+    n = int(sheet_mm * WORLD_PPM)
+    img = world[y0:y0 + n, x0:x0 + n] + np.random.default_rng(seed + 2).normal(0, 2.0, (n, n))
+    g = np.clip(img, 0, 255).astype(np.uint8)
+    cv2.imwrite(path, cv2.merge([g, g, g]))
+    return path

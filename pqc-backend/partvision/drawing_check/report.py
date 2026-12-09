@@ -70,7 +70,8 @@ def report(ctx, path, model, sim, reg, rows, results, q, out, judge, fixed):
         ctx.say(f"  {r['feature']:<8} {r['kind']:<22} {r['status']:<13} pos dev {r['position_dev_mm'] or '-':>6} mm  "
                 f"size dev {r['size_dev_mm'] or '-':>7} mm  {r['note']}")
     ctx.say("summary: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
-    meas = [r for r in results if r["status"] not in ("NOT MEASURED", "UNKNOWN")]  # drawing features only
+    meas = [r for r in results if r["status"] not in ("NOT MEASURED", "UNKNOWN")
+            and r.get("kind") != "pattern"]  # drawing features only (not the SPACING / PATTERN checks)
     n_det = sum(1 for r in meas if r["status"] in ("OK", "DETECTED"))
     ctx.data["drawing"]["detected"] = dict(found=n_det, checked=len(meas))
     dims = {}

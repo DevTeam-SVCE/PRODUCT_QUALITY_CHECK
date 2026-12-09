@@ -128,6 +128,14 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
   const dxf = selectedDxf(report, files, inspection.profile);
   const identification = asRecord(report?.drawing_identification);
   const identifiedScore = typeof identification?.score === 'number' ? identification.score : null;
+  const productModel = asRecord(identification?.product_model) ?? asRecord(inspection.verdict?.identification?.product_model);
+  const identificationStatus =
+    typeof identification?.status === 'string'
+      ? identification.status
+      : typeof inspection.verdict?.identification?.status === 'string'
+        ? (inspection.verdict.identification.status as string)
+        : null;
+  const runnerUp = asRecord(identification?.runner_up);
   const warnings = asStringList(report?.warnings);
   const notes = asStringList(report?.notes);
   const dimsPx = asRecord(report?.dims_px);
@@ -219,6 +227,12 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                     {identifiedScore !== null ? `, match score ${identifiedScore.toFixed(2)}` : ''})
                   </span>
                 )}
+                {identificationStatus === 'ambiguous' && (
+                  <span data-testid="drawing-ambiguous" className="ml-2 text-xs font-semibold text-[#B7791F]">
+                    AMBIGUOUS: {typeof runnerUp?.drawing === 'string' ? runnerUp.drawing : 'another drawing'} scored
+                    almost as well; no defect is confirmed and the result needs review
+                  </span>
+                )}
                 {identification?.method === 'automatic_identification' && identification.matched !== true && (
                   <span data-testid="drawing-not-identified" className="ml-2 text-xs text-[#647586]">
                     (not identified in the parts library)
@@ -228,6 +242,15 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                   <span className="ml-2 text-xs text-[#647586]">(parts library DXF file)</span>
                 )}
               </div>
+              {productModel && (
+                <div>
+                  Product model:{' '}
+                  <span data-testid="product-model" className="text-[#17232D]">
+                    {typeof productModel.label === 'string' ? productModel.label : String(productModel.model)}
+                    {typeof productModel.face === 'string' ? ` — ${productModel.face}` : ''}
+                  </span>
+                </div>
+              )}
               <div>
                 Completed: <span className="text-[#17232D]">{formatTime(inspection.completed_at)}</span>
               </div>
@@ -288,6 +311,29 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                     <li key={i}>{r}</li>
                   ))}
                 </ul>
+                {verdict.comparison_doubts && verdict.comparison_doubts.length > 0 && (
+                  <div data-testid="qc-comparison-doubts" className="mt-2 rounded border border-[#E0A53A]/60 bg-[#FFF8EC] px-2 py-1.5">
+                    <p className="font-semibold text-[#8A5A12]">
+                      The comparison with the drawing is in doubt, so no defect is confirmed and the part cannot pass:
+                    </p>
+                    <ul className="mt-1 list-disc pl-5 text-[#455563]">
+                      {verdict.comparison_doubts.map((d, i) => (
+                        <li key={i}>{d}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {verdict.tolerances && (
+                  <p data-testid="qc-tolerance-sources" className="mt-1.5 text-[11px] text-[#647586]">
+                    Tolerance sources:{' '}
+                    {Object.entries((verdict.tolerances.by_source ?? {}) as Record<string, number>)
+                      .map(([src, n]) => `${n} ${src.replace(/_/g, ' ')}`)
+                      .join(', ') || 'none'}
+                    {Array.isArray(verdict.tolerances.not_approved) && verdict.tolerances.not_approved.length > 0
+                      ? ` — ${verdict.tolerances.not_approved.length} feature(s) without an approved tolerance (not verifiable, never confirmed out of tolerance)`
+                      : ''}
+                  </p>
+                )}
                 {verdict.required_features && (
                   <p className="mt-1.5 text-[11px] text-[#647586]">Required features: {verdict.required_features}.</p>
                 )}

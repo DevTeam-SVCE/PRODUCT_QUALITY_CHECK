@@ -1,4 +1,9 @@
-"""Verdict of one drawing check: MATCH-level summary per photo, feature positions and centre-to-centre distances.
+"""Drawing CONSISTENCY of one drawing check: summary per photo, feature positions and centre-to-centre distances.
+
+This is NOT the QC verdict. The QC verdict (PASS / REJECT / NEEDS_REVIEW / DETECTION_ONLY) comes from
+partvision/qc.py for the API and the CLI alike; it also weighs tolerance approval, the scale source and the
+alignment. This module only says whether the photo is consistent with the drawing at the stated tolerances
+(the drawing check itself also reports SPACING and PATTERN results: drawing_check/pattern.py).
 
 Works on any drawing check (any photo, any DXF/JSON drawing): it only reads the drawing-check table
 (drawing_check/report.COLUMNS) and the alignment's photo uncertainty from the report.
@@ -142,7 +147,7 @@ def check_report(report):
 
 def text(photo, drawing, v, max_pairs=10):
     """Readable lines for one photo."""
-    L = [f"{photo}  vs  {drawing}:  >>> {v['verdict']} <<<",
+    L = [f"{photo}  vs  {drawing}:  drawing consistency {v['verdict']} (informative, not the QC verdict)",
          f"   features: {len(v['ok'])} within tolerance, {len(v['out'])} out, "
          f"{len(v['unsure'])} can't confirm" + (f", {len(v['skipped'])} not measurable from the top "
                                                 f"({', '.join(v['skipped'])})" if v["skipped"] else "")]

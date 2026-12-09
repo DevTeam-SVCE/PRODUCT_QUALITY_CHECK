@@ -76,6 +76,39 @@ test('shows the backend verdict, its reasons and the scale source; never compute
   assert.doesNotMatch(html, /data-verdict="PASS"/);
 });
 
+test('shows the product model, an ambiguous identification, comparison doubts and tolerance sources', () => {
+  const html = render(
+    {
+      ...base,
+      result_status: 'NEEDS_REVIEW',
+      verdict: {
+        verdict: 'NEEDS_REVIEW',
+        rule_version: 'qc-verdict-2026-12-09.1',
+        reasons: ['the drawing identification is ambiguous'],
+        comparison_doubts: ['the drawing identification is ambiguous (circular_top.dxf vs circular_rear.dxf, margin 0.01)'],
+        tolerances: { by_source: { default_experimental: 24 }, not_approved: ['H1', 'H2'] },
+      },
+    },
+    {
+      drawing_identification: {
+        method: 'automatic_identification',
+        matched: true,
+        name: 'circular_top.dxf',
+        status: 'ambiguous',
+        score: 0.9,
+        runner_up: { drawing: 'circular_rear.dxf', score: 0.89 },
+        product_model: { model: 'circular', label: 'Circular model', face: 'top face' },
+      },
+    },
+  );
+  assert.match(html, /data-testid="product-model"[^>]*>Circular model — top face/);
+  assert.match(html, /data-testid="drawing-ambiguous"/);
+  assert.match(html, /circular_rear\.dxf<!-- --> scored|circular_rear\.dxf scored/);
+  assert.match(html, /data-testid="qc-comparison-doubts"/);
+  assert.match(html, /24 default experimental/);
+  assert.match(html, /2 feature\(s\) without an approved tolerance/);
+});
+
 test('pixel measurements are labelled px and never converted or labelled mm', () => {
   const html = render(
     { ...base, result_status: 'DETECTION_ONLY', profile: 'inspect',

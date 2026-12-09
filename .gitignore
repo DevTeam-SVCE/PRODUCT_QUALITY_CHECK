@@ -6,3 +6,6 @@ node_modules/
 dist/
 .env
 *.db
+
+# dataset run outputs (partvision/dataset.py)
+pqc-backend/dataset_results/

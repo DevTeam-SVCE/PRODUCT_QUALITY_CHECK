@@ -145,6 +145,8 @@ def run_options(image, opt, cfg=None):
                 profile = "drawing" if opt.drawing else "inspect"
             names = PIPELINES[profile]
         ctx.data["profile"] = profile
+        from .report_contract import CONTRACT_VERSION
+        ctx.data["report_contract"] = CONTRACT_VERSION
         run(ctx, names)
         ctx.data["steps_run"], ctx.data["steps_skipped"] = list(ctx.results), list(ctx.skipped)
         if calib and opt.calib_mm_per_px and "drawing" in ctx.data:

@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 import logging
+import os
 import threading
 
 from fastapi import FastAPI
@@ -25,6 +26,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 settings = get_settings()
 logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+# the engine (also in spawned children) reads the product model mapping from this variable
+os.environ.setdefault("PQC_PRODUCT_MODELS_FILE", str(settings.product_models_file))
+for _problem in settings.configuration_problems():
+    logging.getLogger("partvision_backend.config").error("Configuration: %s", _problem)
 
 app = FastAPI(
     title="PartVision Backend API",

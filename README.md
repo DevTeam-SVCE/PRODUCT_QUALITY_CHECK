@@ -165,7 +165,20 @@ Restart Vite after changing that file.
 3. Do not select a drawing.
 4. Submit.
 
-The backend matches the photo against the parts library (`PQC_DRAWING_LIBRARY_DIR`, default `pqc-backend/dxf_files`) with the engine's matcher (`partvision/matching.py`) and, when a drawing is accepted, runs the full drawing check against it. The identified drawing is stored with the inspection as its `SOURCE_DRAWING`, and the report's `drawing_identification` records the match score and candidates. Identification adds roughly 20–40 s per inspection with the four sample drawings; it grows with the library size.
+The backend matches the photo against the parts library (`PQC_DRAWING_LIBRARY_DIR`, default `pqc-backend/dxf_files`) with the engine's matcher (`partvision/matching.py`) and, when a drawing is accepted, runs the full drawing check against it. The identified drawing is stored with the inspection as its `SOURCE_DRAWING`, and the report's `drawing_identification` records the match score and candidates. A quick outline screen skips drawings whose outline clearly differs: a square plate is never fully checked against the round flange drawings, so a photo is normally fully checked only against the two faces of its own model. The cost grows with the library size.
+
+Supported product models (`pqc-backend/product_models.json`):
+
+| Model | Drawings (faces) |
+|---|---|
+| Square model | `box_front.dxf` (3 holes + square window), `box_rear.dxf` (square window) |
+| Circular model | `circular_top.dxf` (20 holes, bore, recess), `circular_rear.dxf` (5 holes, bore) |
+
+Identification outcomes appear in `drawing_identification.status` and in the verdict's `identification`:
+
+* `identified`.
+* `ambiguous`: two acceptable drawings scored within `matching.ambiguity_margin` (0.05) of each other. The best one is inspected, but no defect is confirmed and the result is `NEEDS_REVIEW`.
+* `not_identified`: the photo is inspected photo-only (`DETECTION_ONLY`).
 
 A part that is not identified is inspected photo-only: the result is `DETECTION_ONLY` and the verdict reasons say that no library drawing matched. Image dimensions are displayed in pixels and are not dimensional conformity. To force a photo-only inspection, use the `inspect` profile.
 
@@ -191,7 +204,33 @@ The backend performs drawing parsing, alignment, feature matching and backend QC
 
 ### STEP/STP
 
-STEP/STP uploads are rejected by the frontend and by `POST /api/v1/inspections` with HTTP 415 `STEP_NOT_SUPPORTED`. They are not end-to-end supported in this release.
+STEP/STP files are never used directly as an inspection drawing: `POST /api/v1/inspections` rejects them with HTTP 415 `STEP_NOT_SUPPORTED`. The existing optional STEP registration (`POST /api/v1/library/parts`) is unchanged, but it is outside the current two-model scope.
+
+### What the drawing check judges, and how the verdict is decided
+
+Per feature: hole position and diameter, opening size and overlap, recess/step contours, the outline shape, missing features (`MISSING`) and features not in the drawing (`UNKNOWN`). Pattern level (`kind: "pattern"`): `SPACING` (every centre-to-centre hole distance) and `PATTERN` (shift, rotation and scale of the hole pattern measured against the outline alone, because the alignment, fitted on the same holes, absorbs a pattern that is displaced as a whole).
+
+The QC verdict (`partvision/qc.py`, the same rules for the API and the CLI `inspect_all.py`):
+
+* `REJECT` only for a reliably confirmed defect: a missing feature, or a deviation beyond an APPROVED tolerance (drawing spec or parts-library sidecar) with a trustworthy scale.
+* `PASS` only when every feature is verified within an approved tolerance, the alignment is reliable and the scale is a validated capture calibration (lens calibrated, automatic capture).
+* Nothing is confirmed, in either direction, when the comparison itself is in doubt: unreliable alignment, two alignments fitting almost equally well, the photo matching the MIRROR image of the drawing, or an ambiguous identification. These cases are `NEEDS_REVIEW`, and the verdict lists them as `comparison_doubts`.
+* Every verdict lists its tolerance sources (`tolerances.by_source`, `tolerances.not_approved`).
+* `FAILED` is the inspection status when the run itself failed. No verdict is stored for a failed run.
+
+**Tolerances that are missing.** The four DXF drawings carry no machine-readable tolerances, because dimension text is discarded as annotation. There is also no `NAME.part.json` sidecar for them. Every feature therefore uses `default_experimental` (0.5 mm): such a feature is never `VERIFIED` and never a confirmed deviation, so today only a missing feature can `REJECT`, and nothing can `PASS`. To change that, an engineer must write `box_front.part.json`, `box_rear.part.json`, `circular_top.part.json` and `circular_rear.part.json` from the parts' engineering specifications (format above). No values are invented here.
+
+### Dataset runs ("Input Images")
+
+Put photographs into `pqc-backend/Input Images/`. The folder is read-only to the tool: images are never modified, moved or re-encoded, and their SHA-256 is checked before and after processing. Optionally add `manifest.csv` with the expected model, face, source (real_photo / whatsapp / synthetic / ai_generated) and defects; the format is documented in `partvision/dataset.py`.
+
+```bash
+cd pqc-backend
+.venv/bin/python -m partvision.dataset "Input Images" --out dataset_results --template   # labels guessed from names
+.venv/bin/python -m partvision.dataset "Input Images" --out dataset_results              # inspect + compare
+```
+
+Results: `dataset_results/summary.txt`, `results.csv` and `results.json`, plus annotated images in `data/`. Real and synthetic images are reported separately; agreement with labels is not physical accuracy.
 
 ## API overview
 
@@ -214,6 +253,20 @@ The submission is multipart form data:
 - `options`: optional JSON-encoded `InspectionOptions`
 - `client_request_id`: optional UUID for lost-response recovery
 - `capture_session_id` and `capture_id`: optional verified camera-capture reference
+
+## Starting everything on Linux (this development machine)
+
+```bash
+# 1. database: the Docker container pqc_run_db on 127.0.0.1:5440, database pqc_run
+docker start pqc_run_db
+# 2. backend: pqc-backend/.env holds PQC_DATABASE_URL (see .env.example); create/upgrade the tables once
+cd pqc-backend
+.venv/bin/alembic -c backend/alembic.ini upgrade head
+.venv/bin/python -m uvicorn backend.partvision_backend.main:app --host 127.0.0.1 --port 8000
+curl http://127.0.0.1:8000/health/ready   # configuration problems are listed here and in the log
+# 3. frontend (second terminal)
+cd PQC_FRONTEND && npm install && npm run dev   # http://127.0.0.1:3000
+```
 
 ## Tests
 

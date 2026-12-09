@@ -52,8 +52,7 @@ def _verdict_fields(item: Inspection) -> dict:
     verdict = details.get("verdict") if isinstance(details.get("verdict"), dict) else None
     public = None
     if verdict and item.result_status:
-        public = {k: verdict.get(k) for k in ("verdict", "rule_version", "reasons", "feature_counts", "alignment",
-                                              "required_features")}
+        public = {k: verdict.get(k) for k in qc.PUBLIC_VERDICT_KEYS if k in verdict}
     return {"verdict": public, "scale": details.get("scale") if public else None, "scale_source": item.scale_source}
 
 

@@ -235,10 +235,16 @@ export interface MeasurementUnits {
 /** Why the inspection got its result_status. */
 export interface QCVerdict {
   alignment?: Record<string, unknown> | null;
+  /** Why the comparison with the drawing is in doubt (mirror image, ambiguous alignment or identification): nothing is confirmed while any is present. */
+  comparison_doubts?: string[] | null;
   feature_counts?: Record<string, number> | null;
+  /** Drawing identification used for this verdict: status identified / ambiguous / not_identified, scores and the product model. */
+  identification?: Record<string, unknown> | null;
   reasons: string[];
   required_features?: string | null;
   rule_version: string;
+  /** Tolerance source of the judged features: counts per source and the features without an approved tolerance. */
+  tolerances?: Record<string, unknown> | null;
   verdict: "PASS" | "REJECT" | "NEEDS_REVIEW" | "DETECTION_ONLY";
 }
 

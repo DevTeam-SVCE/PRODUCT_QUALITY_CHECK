@@ -523,6 +523,11 @@ DEFAULTS = {
             "detect_min_mm": 1.0,           # outline detected when its median offset is within max(det, this)
             "warn_min_iou": 0.85,
         },
+        "pattern": {  # SPACING and PATTERN results (drawing_check/pattern.py)
+            "enabled": True,
+            "min_holes": 3,                 # hole pattern vs outline needs at least this many positioned holes
+            "max_listed_pairs": 10,         # centre distances listed in the report (the worst non-OK ones)
+        },
         "detection": {
             "size_frac": 0.5,               # detected: within max(detect tol, this x nominal size)
             "recess_pos_factor": 3, "recess_size_frac": 1.5,  # holes on a recess floor (parallax)
@@ -580,6 +585,12 @@ DEFAULTS = {
         "photo_extensions": [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"],
         "check_all_up_to": 6,           # with this many drawings or fewer, every drawing is fully checked
         "full_check_candidates": 3,     # otherwise: drawings fully checked after the quick shape screen
+        # the shape screen skips a drawing whose outline clearly differs (a square plate vs a round flange), but only
+        # when the best outline is a clear match; skipped drawings are checked after all if no candidate is accepted
+        "screen_prune": {"enabled": True, "max_best_distance": 0.5, "min_ratio": 4.0, "min_gap": 1.0},
+        # two accepted candidates scoring within this of each other: the identification is AMBIGUOUS (the best one
+        # is still inspected, but no verdict can rest on it: the backend QC makes it NEEDS_REVIEW)
+        "ambiguity_margin": 0.05,
         "min_match_score": 0.65,        # below this, a photo is reported as "no matching drawing"
         "min_detected_fraction": 0.5,   # ... and also when fewer of the drawing's features than this are found
         "min_hole_coverage": 0.45,      # ... or when the drawing explains less than this share of the part's holes

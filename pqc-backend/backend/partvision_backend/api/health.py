@@ -18,6 +18,14 @@ def live():
 
 @router.get("/ready")
 def ready():
+    from ..settings import get_settings
+
+    problems = get_settings().configuration_problems()
+    if any(p.startswith("PQC_DATABASE_URL") for p in problems):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "not_ready", "checks": {"database": "not configured"}, "configuration": problems},
+        )
     try:
         check_database()
     except SQLAlchemyError:

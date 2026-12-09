@@ -30,7 +30,7 @@ from ..holefit import edge_width
 from ..registry import run, step
 
 DRAWING_STEPS = ["drawing_load", "drawing_align", "drawing_outline", "drawing_features", "drawing_unknown",
-                 "drawing_report"]
+                 "drawing_pattern", "drawing_report"]
 
 
 @step("drawing_load", needs=("part",))
@@ -186,6 +186,26 @@ def drawing_unknown(ctx):
         ctx.warn(f"{len(found)} feature(s) in the photo are not in the drawing (UNKNOWN: "
                  f"{', '.join(u['id'] for u in found)}): an extra hole or opening, or a different part.")
     return dict(unknown=found)
+
+
+@step("drawing_pattern", needs=("drawing_features",))
+def drawing_pattern(ctx):
+    """Pattern-level checks (drawing_check/pattern.py): SPACING (centre-to-centre distances) and PATTERN (the hole
+    pattern located against the outline datum). They catch what the per-hole checks cannot: a pattern shifted,
+    rotated or scaled as a whole is partly absorbed by the alignment, which is fitted on the same holes."""
+    if not _k("pattern")["enabled"]:
+        return dict(summary=None)
+    from ..drawing_check.pattern import check_pattern
+    from ..matching import is_round
+    D, A, O, F = (ctx.results[n] for n in DRAWING_STEPS[:4])
+    reg = A["reg"]
+    rows, results, summary = check_pattern(
+        ctx, D["model"], F["results"], reg, A["sim"], dict(O, dpts=A["dpts"]), reg.get("features_inside_recess", ()),
+        is_round(D["model"]))
+    F["rows"] += rows
+    F["results"] += results
+    ctx.data["drawing"]["pattern"] = summary
+    return dict(summary=summary)
 
 
 @step("drawing_report", needs=("drawing_features",))

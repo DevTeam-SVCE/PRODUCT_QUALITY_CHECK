@@ -457,8 +457,10 @@ def find_alignment(ctx, model, fixed_scale, g5, sign):
                               px_per_mm=round(c[1].s, 4), score=round(c[0], 3), hole_agreement=round(c[4]["hole_agreement"], 3),
                               feature_agreement=round(c[4]["feature_agreement"], 3))
                          for c in cands]
+    reg["alignment_ambiguous"] = False
     if len(cands) >= 2:
         if kc["ambiguous"][0] * cands[0][0] < cands[1][0] < kc["ambiguous"][1] * cands[0][0]:
+            reg["alignment_ambiguous"] = True
             ctx.warn("Two different alignments fit almost equally well (see registration.candidates in the "
                      "report); check the overlay, or force the orientation with --mirror yes/no.")
     return sim, reg, res, dpts

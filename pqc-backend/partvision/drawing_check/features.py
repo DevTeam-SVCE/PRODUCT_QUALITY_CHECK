@@ -201,7 +201,12 @@ def check_contour_feature(ctx, f, S):
     sim, mm, band0, ko, rows, results = S.sim, S.mm, S.band0, _k("outline_check"), S.rows, S.results
     verdict, combine, det_pos = S.judge.verdict, S.judge.combine, S.judge.det_pos
     fid = f["id"]
-    r = check_contour(ctx, f, sim, band0)
+    # holes whose rim is near this contour (not the ones it is drawn around: those are far inside or outside)
+    band_mm = band0 * mm
+    poly_mm = np.asarray(f["pts"], float)
+    near = [h for h in S.model["features"] if h["kind"] == "hole" and np.min(np.abs(
+        np.hypot(poly_mm[:, 0] - h["cx"], poly_mm[:, 1] - h["cy"]) - h["d"] / 2)) < band_mm + h["d"]]
+    r = check_contour(ctx, f, sim, band0, near)
     dev = r["off"] * mm
     fr = float(r["found"].mean())
     if fr < ko["contour_min_visible"]:

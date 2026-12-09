@@ -35,7 +35,7 @@ import numpy as np
 from partvision import config as pv_config
 from partvision import refframe as rf
 from partvision.capture_logic import MSG, CaptureController
-from partvision.capture_save import _jsonable, finalize_capture
+from partvision.capture_save import finalize_capture, jsonable as _jsonable
 
 from .settings import get_settings
 

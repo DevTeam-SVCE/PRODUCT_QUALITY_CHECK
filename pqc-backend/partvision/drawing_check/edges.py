@@ -31,11 +31,13 @@ def inner_limits(poly_px, circles_px, margin=None):
     return np.maximum(lim, ke["hole_margin_min_px"])
 
 
-def edge_offsets(ctx, poly_px, band, sign=None, inner_lim=None):
+def edge_offsets(ctx, poly_px, band, sign=None, inner_lim=None, avoid=None):
     """Strongest edge along the outward normal at each point of the expected contour.
     Returns offset in px (+ = edge lies outside the expected line) and edge strength (gray levels / px).
     sign=+1 when the image gets lighter going outward (dark part on light background), -1 the reverse,
-    None for either direction."""
+    None for either direction. avoid: circles (x, y, r) in px whose rim must not be taken for this edge (other
+    drawing features within the search band); search positions within r + hole_margin_min_px of their centre
+    are ignored (margin: hole_margin_min_px + profile_blur_px)."""
     ke = _k("edges")
     n = _normals(poly_px)
     step = ke["profile_step_px"]
@@ -47,6 +49,12 @@ def edge_offsets(ctx, poly_px, band, sign=None, inner_lim=None):
     g = np.gradient(prof, axis=1) / step
     if inner_lim is not None:  # positions further inward than allowed cannot be the outline edge
         g = np.where(rs[None, :] < -np.asarray(inner_lim, np.float32)[:, None], 0.0, g)
+    if avoid:
+        m = float(ke["hole_margin_min_px"]) + float(ke["profile_blur_px"])  # the rim's blurred gradient reaches this far
+        blocked = np.zeros(g.shape, bool)
+        for cx, cy, r in avoid:
+            blocked |= np.hypot(P[..., 0] - cx, P[..., 1] - cy) < r + m
+        g = np.where(blocked, 0.0, g)
     a = np.arange(len(g))
     if sign is None:
         i = np.abs(g).argmax(1)
