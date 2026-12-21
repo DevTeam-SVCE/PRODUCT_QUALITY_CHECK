@@ -64,7 +64,7 @@ def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_
                 continue
             ctr = place([[f["cx"], f["cy"]]])[0]
             cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
-                       float(part_gray), -1, cv2.LINE_AA, 4)
+                       float(f.get("gray", part_gray)), -1, cv2.LINE_AA, 4)  # gray: a counterbore floor
         for f in part["features"]:
             if f["kind"] != "hole":
                 continue

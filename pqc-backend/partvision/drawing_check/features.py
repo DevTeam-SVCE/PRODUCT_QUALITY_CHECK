@@ -147,6 +147,8 @@ def check_hole_feature(ctx, f, S):
             note = (note + "; " if note else "") + soft
         if chamfer:
             note = (note + "; " if note else "") + chamfer
+        if r.get("outer_r"):
+            note = (note + "; " if note else "") + r["note"]
         if r.get("seen") == "round edge":
             if st == "OK":  # a round edge but no open hole: never passed as the hole (plugged, undrilled, a pin)
                 st = "CAN'T VERIFY"

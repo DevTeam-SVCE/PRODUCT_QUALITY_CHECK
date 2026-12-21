@@ -27,6 +27,7 @@ from partvision import drawing as dwg  # noqa: E402
 DXF = os.path.join(ROOT, "dxf_files", "circular_top.dxf")
 MM_PER_PX = 1.0 / synth.WORLD_PPM  # the render's exact scale: plays the part of a validated capture calibration
 EXTRA_AT = (194.9, -97.7)          # free material between H4 and H5
+NARROWED_FLOOR_GRAY = 75           # counterbore floor of the narrowed bore (part face 55): a visible step
 
 
 def feat(m, fid):
@@ -47,6 +48,11 @@ def seeded(model, case):
         for f in m["features"]:
             if f["kind"] == "hole" and f["id"] != "H1":
                 f["cx"] += 0.9
+    elif case == "narrowed_bore":
+        # the 29 mm bore H1 made a 16 mm through-hole: the drawn edge stays as the step of a shallow counterbore
+        feat(m, "H1")["d"] = 16.0
+        m["features"].append(dict(id="STEP", kind="ring", cx=feat(m, "H1")["cx"], cy=feat(m, "H1")["cy"], d=29.0,
+                                  gray=NARROWED_FLOOR_GRAY))
     elif case == "mirrored":
         m["outline"]["pts"] = m["outline"]["pts"] * [-1, 1]
         for f in m["features"]:
@@ -125,6 +131,16 @@ class SyntheticDefects(unittest.TestCase):
 
     def test_missing_hole(self):
         self.assertEqual(self.by_id(self.run_case("missing"))["H7"]["status"], "MISSING")
+
+    def test_narrowed_bore_is_measured_at_its_open_hole(self):
+        # the drawn bore edge is still visible (the step); the open hole inside it is what is measured
+        h1 = self.by_id(self.run_case("narrowed_bore"))["H1"]
+        self.assertIn("bore narrowed", h1["note"])
+        self.assertEqual(h1["dimension_check"], "DEVIATES")
+        self.assertAlmostEqual(h1["diameter_dev_mm"], 16.0 - 29.0, delta=1.0)
+
+    def test_open_bore_is_not_reported_narrowed(self):
+        self.assertNotIn("bore narrowed", self.by_id(self.run_case("clean"))["H1"].get("note", ""))
 
     def test_extra_hole(self):
         unknown = [r for r in self.run_case("extra")["drawing"]["results"] if r["status"] == "UNKNOWN"]

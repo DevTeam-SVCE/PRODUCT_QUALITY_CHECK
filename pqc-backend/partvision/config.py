@@ -365,6 +365,17 @@ DEFAULTS = {
             "bore_max_scatter_px": 1.5, "bore_max_scatter_radii": 0.03,
             "bore_core_radii": 0.5,
             "bore_surround_radii": [1.15, 1.4],
+            # A bore narrowed inside its drawn edge (a smaller through-hole in the middle) leaves the step at the drawn
+            # radius, which the edge fit above takes for the bore. The drawing's smallest concentric circle IS the
+            # hole (drawing.py), so a clean round edge well inside it is never a drawn feature: the open hole is
+            # narrower. Searched between these x the fitted radius; the outer limit keeps the far end of a deep bore
+            # seen at an angle (slightly smaller, shifted) and chamfers out of the search.
+            "bore_inner_check": True,
+            "bore_inner_search": [0.2, 0.85],
+            "bore_inner_min_ray_frac": 0.7,
+            "bore_inner_max_scatter_px": 1.5, "bore_inner_max_scatter_radii": 0.03,
+            "bore_inner_max_offset_radii": 0.12,   # x the fitted radius: concentric with the bore
+            "bore_inner_wall_dark_gray": 30,       # band between the edges darker than the face by more: bore wall
             "core_radii": 0.5, "core_min_px": 1.5,
             "surround_radii": [1.4, 1.9],
             "edge_search": [0.75, 1.25],    # pin/boss: round edge between these x expected radius ...

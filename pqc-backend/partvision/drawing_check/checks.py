@@ -115,7 +115,40 @@ def _check_bore(ctx, c, r, k, out):
                                           f"({abs(core0 - sur0):.0f} gray levels)")
         return out
     out.update(meas_x=fe["x"], meas_y=fe["y"], meas_r=fe["r"], fit_std=fe["std"], quality_ok=bool(ok))
+    if k.get("bore_inner_check", False):
+        inner = _bore_narrowed(ctx, fe, k)
+        if inner is not None:
+            out.update(meas_x=inner["x"], meas_y=inner["y"], meas_r=inner["r"], fit_std=inner["std"], quality_ok=True,
+                       outer_r=fe["r"], note=f"bore narrowed: the open hole is {inner['r'] / fe['r']:.0%} of the bore "
+                                             "edge's diameter (a smaller round opening inside the drawn bore)")
     return out
+
+
+def _bore_narrowed(ctx, fe, k):
+    """A clean, concentric round edge well inside the fitted bore edge (with a real gray step or gradient across
+    it): the bore's open hole is narrower than drawn. None when the inside of the bore shows no such edge."""
+    r = fe["r"]
+    s0, s1 = k["bore_inner_search"]
+    n = k["bore_rays"]
+    fi = ctx.ray_edge_fit(fe["x"], fe["y"], s0 * r, s1 * r, n=n, floor=max(k["bore_floor_px"], k["bore_floor_radii"] * r))
+    if not (np.isfinite(fi["r"]) and s0 * r <= fi["r"] <= s1 * r):
+        return None
+    if fi["rays"] < k["bore_inner_min_ray_frac"] * n:
+        return None
+    if fi["std"] > max(k["bore_inner_max_scatter_px"], k["bore_inner_max_scatter_radii"] * fi["r"]):
+        return None
+    if math.hypot(fi["x"] - fe["x"], fi["y"] - fe["y"]) > k["bore_inner_max_offset_radii"] * r:
+        return None
+    if not _real_round_edge(ctx, fi["x"], fi["y"], fi["r"], k):
+        return None
+    # Between the two edges: a narrowed bore shows its floor / the part face (about as bright as the face around
+    # the bore); an open bore seen in perspective shows its own wall there, in shadow, and its far end as the
+    # smaller circle. Only the first is a narrowed hole.
+    band = ctx.disc_stat(fe["x"], fe["y"], fi["r"] + 0.25 * (r - fi["r"]), fi["r"] + 0.75 * (r - fi["r"]))
+    face = ctx.disc_stat(fe["x"], fe["y"], k["bore_surround_radii"][0] * r, k["bore_surround_radii"][1] * r)
+    if not (np.isfinite(band) and np.isfinite(face)) or face - band > k["bore_inner_wall_dark_gray"]:
+        return None
+    return fi
 
 
 def _real_round_edge(ctx, x, y, r, k):
