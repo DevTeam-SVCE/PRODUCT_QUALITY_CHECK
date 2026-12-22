@@ -209,6 +209,48 @@ class TestPostgreSQLIntegration(unittest.TestCase):
                 connection.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
             self.engine.dispose()  # _run_migration leaves pooled connections on the dropped schema
 
+    def test_migration_0005_adds_authentication_without_touching_users_or_history(self):
+        schema = f"pvision_migration_test_{uuid.uuid4().hex}"
+        user_id, inspection_id = uuid.uuid4(), uuid.uuid4()
+        try:
+            for revision in ("0001_initial_backend_schema", "0002_inspection_job_leases",
+                             "0003_synchronous_inspections", "0004_qc_verdict_scale_measurements"):
+                self._run_migration(schema, revision, "upgrade")
+
+            def query(sql):
+                with self.engine.connect() as connection:
+                    try:
+                        with connection.begin():
+                            connection.exec_driver_sql(f'SET LOCAL search_path TO "{schema}"')
+                            return connection.exec_driver_sql(sql).all()
+                    finally:
+                        connection.rollback()
+
+            query(f"INSERT INTO users (id, email) VALUES ('{user_id}', 'existing@example.com') RETURNING id")
+            query("INSERT INTO inspections (id, status, options, user_id, result_status) VALUES "
+                  f"('{inspection_id}', 'COMPLETED', '{{}}', '{user_id}', 'NEEDS_REVIEW') RETURNING id")
+            before = query("SELECT id, status, user_id, result_status FROM inspections")
+            self._run_migration(schema, "0005_user_authentication", "upgrade")
+            # existing account kept, cannot log in until a password is set, active by default
+            self.assertEqual([tuple(r) for r in query("SELECT email, password_hash, is_active FROM users")],
+                             [("existing@example.com", None, True)])
+            self.assertEqual([tuple(r) for r in query("SELECT id, status, user_id, result_status FROM inspections")],
+                             [tuple(r) for r in before])
+            query("INSERT INTO auth_sessions (id, user_id, token_hash, expires_at) VALUES "
+                  f"('{uuid.uuid4()}', '{user_id}', '{'a' * 64}', now() + interval '1 hour') RETURNING id")
+            with self.assertRaises(IntegrityError):  # token hashes are unique
+                query("INSERT INTO auth_sessions (id, user_id, token_hash, expires_at) VALUES "
+                      f"('{uuid.uuid4()}', '{user_id}', '{'a' * 64}', now()) RETURNING id")
+            self._run_migration(schema, "0005_user_authentication", "downgrade")
+            self.assertEqual([tuple(r) for r in query("SELECT email FROM users")], [("existing@example.com",)])
+            self.assertEqual(query("SELECT to_regclass('auth_sessions')")[0][0], None)
+            self.assertEqual([tuple(r) for r in query("SELECT id, status, user_id, result_status FROM inspections")],
+                             [tuple(r) for r in before])
+        finally:
+            with self.engine.begin() as connection:
+                connection.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+            self.engine.dispose()
+
     def test_migration_from_0001_reaches_synchronous_schema_and_preserves_history(self):
         schema = f"pvision_migration_test_{uuid.uuid4().hex}"
         try:

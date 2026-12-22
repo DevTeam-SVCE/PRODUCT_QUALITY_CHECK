@@ -161,6 +161,7 @@ def finish_scale(scale: dict, report: Mapping[str, Any]) -> dict:
     scale["engine_scale_from"] = report.get("scale_from") if isinstance(report.get("scale_from"), str) else None
     if drawing is not None:
         scale["drawing_alignment_px_per_mm"] = px_per_mm
+    scale["measurement_basis"] = measurement_basis(scale, reg)
     # units of what the API returns for this inspection
     scale["units"] = {
         "feature_results": "mm (drawing coordinates)" if drawing is not None else None,
@@ -168,6 +169,46 @@ def finish_scale(scale: dict, report: Mapping[str, Any]) -> dict:
         "image_dims_mm_available": scale["source"] != SCALE_NONE and scale.get("mm_per_px") is not None,
     }
     return scale
+
+
+def measurement_basis(scale: Mapping[str, Any], reg: Mapping[str, Any]) -> dict:
+    """What the millimetre values of this inspection are, stated once and plainly.
+
+    kind
+        calibrated_measurement  scale from a verified capture whose calibration is validated (lens calibrated,
+                                automatic capture, all capture checks passing)
+        image_estimate          anything else: drawing-fitted, unvalidated capture, or manually entered scale
+        pixels_only             no scale at all
+    accuracy_validated is False for every inspection: no comparison with independently measured parts (CMM /
+    calibrated gauges) has been recorded for this system, so no physical accuracy is claimed even for a
+    calibrated measurement (docs/VALIDATION_REPORT.md).
+    image_uncertainty_mm: the engine's own estimate from image noise / edge quality at the fitted scale. It
+    excludes lens distortion, perspective / part height, calibration and scale error, so the real error is larger."""
+    src = scale.get("source")
+    if src == SCALE_NONE or scale.get("mm_per_px") is None:
+        kind = "pixels_only"
+        text = "No scale: values are image pixels, not millimetres."
+    elif src == SCALE_CAPTURE and scale.get("validated"):
+        kind = "calibrated_measurement"
+        text = ("Millimetres from a validated capture calibration. Physical accuracy has not been established "
+                "against independently measured parts.")
+    else:
+        kind = "image_estimate"
+        why = {SCALE_DRAWING_FIT: "the scale is fitted from the drawing itself (sizes are relative to the drawing; a "
+                                  "uniformly oversized or undersized part cannot be seen)",
+               SCALE_CAPTURE: "the capture calibration is not validated",
+               SCALE_MANUAL: "the scale was entered manually"}.get(src, "the scale is not independently calibrated")
+        text = f"Image-based estimates, not physical measurements: {why}."
+    unc = {k: _finite(reg.get(f"uncertainty_{k}_mm")) for k in ("edge", "hole_position", "hole_size")}
+    unc = {k: round(v, 4) for k, v in unc.items() if v is not None}
+    return {
+        "kind": kind,
+        "accuracy_validated": False,
+        "statement": text,
+        "image_uncertainty_mm": unc or None,
+        "uncertainty_excludes": ["lens distortion", "perspective / part height", "calibration and scale error"]
+        if unc else [],
+    }
 
 
 # --- alignment -----------------------------------------------------------------------------------------------

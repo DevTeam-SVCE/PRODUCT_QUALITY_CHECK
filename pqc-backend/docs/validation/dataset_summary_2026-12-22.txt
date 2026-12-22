@@ -1,0 +1,38 @@
+PartVision dataset run
+
+  These are agreement rates with the labels of this dataset, not measured accuracy.
+  Synthetic and AI-generated images are reported separately: they never prove real-world accuracy.
+  Dimensional accuracy needs parts measured independently (CMM / calibrated gauges); no such values are used here.
+  Unless an image has a validated capture calibration, its scale is fitted from the drawing (drawing_fit): a part
+  that is uniformly too large or too small cannot be detected, and no inspection can PASS.
+
+[real] 15 images; verdicts: NEEDS_REVIEW 13, REJECT 2
+   model identification: 15/15
+   face selection: 15/15
+   expected verdict: 2/4
+   clean parts without findings: 2/11
+   wrong size hole found: 2/2
+   wrong size opening found: 1/1
+[synthetic] 5 images; verdicts: NEEDS_REVIEW 3, REJECT 2
+
+image                                              source       identified           verdict         findings
+Gemini_Generated_Image_1pwvgr1pwvgr1pwv.png        ai_generated circular_rear.dxf    NEEDS_REVIEW    extra_hole
+Gemini_Generated_Image_73s7ve73s7ve73s7.png        ai_generated box_rear.dxf         NEEDS_REVIEW    extra_hole, wrong_size_opening
+Gemini_Generated_Image_e6n5k1e6n5k1e6n5.png        ai_generated box_rear.dxf         REJECT          missing_opening
+Gemini_Generated_Image_kgzj0ukgzj0ukgzj.png        ai_generated circular_rear.dxf    REJECT          missing_hole
+Gemini_Generated_Image_nthaqbnthaqbntha.png        ai_generated circular_top.dxf     NEEDS_REVIEW    extra_hole, wrong_size_hole
+WhatsApp Image 2026-11-12 at 10.21.12 AM.jpeg      whatsapp     box_rear.dxf         NEEDS_REVIEW    wrong_size_opening
+WhatsApp Image 2026-11-12 at 11.44.16 AM (1).jpeg  whatsapp     circular_top.dxf     NEEDS_REVIEW    wrong_size_hole
+WhatsApp Image 2026-11-12 at 11.44.16 AM.jpeg      whatsapp     circular_top.dxf     NEEDS_REVIEW    wrong_size_hole
+WhatsApp Image 2026-11-12 at 11.44.17 AM.jpeg      whatsapp     circular_rear.dxf    NEEDS_REVIEW    -
+WhatsApp Image 2026-11-12 at 12.06.37 PM.jpeg      whatsapp     circular_top.dxf     NEEDS_REVIEW    misplaced_hole
+WhatsApp Image 2026-11-26 at 12.19.48 PM.jpeg      whatsapp     circular_top.dxf     NEEDS_REVIEW    extra_hole
+WhatsApp Image 2026-11-30 at 9.04.00 AM (1).jpeg   whatsapp     box_front.dxf        REJECT          missing_hole
+WhatsApp Image 2026-11-30 at 9.04.00 AM (2).jpeg   whatsapp     circular_rear.dxf    NEEDS_REVIEW    wrong_size_hole
+WhatsApp Image 2026-11-30 at 9.04.00 AM (3).jpeg   whatsapp     box_rear.dxf         NEEDS_REVIEW    wrong_size_opening
+WhatsApp Image 2026-11-30 at 9.04.00 AM (4).jpeg   whatsapp     circular_top.dxf     NEEDS_REVIEW    extra_hole
+WhatsApp Image 2026-11-30 at 9.04.00 AM.jpeg       whatsapp     circular_top.dxf     REJECT          extra_hole, misplaced_hole, missing_hole, wrong_size_hole
+photo3.jpeg                                        real_photo   box_front.dxf        NEEDS_REVIEW    wrong_pattern
+photo5.jpeg                                        real_photo   box_rear.dxf         NEEDS_REVIEW    wrong_size_opening
+photo6.jpeg                                        real_photo   circular_rear.dxf    NEEDS_REVIEW    -
+photo7.png                                         real_photo   circular_top.dxf     NEEDS_REVIEW    wrong_size_hole

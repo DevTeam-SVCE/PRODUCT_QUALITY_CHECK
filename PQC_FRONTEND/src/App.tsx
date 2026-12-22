@@ -20,6 +20,7 @@ import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { NewInspectionPage } from './pages/inspection/NewInspectionPage';
 import { HistoryReportsPage } from './pages/history/HistoryReportsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { RequireAuth } from './components/auth/RequireAuth';
 
 const AutostartRedirect: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -47,7 +48,14 @@ export default function App() {
             <Route path="/login" element={<AuthPages initialMode="login" />} />
             <Route path="/signup" element={<AuthPages initialMode="signup" />} />
 
-            <Route path="/app" element={<AppShell />}>
+            <Route
+              path="/app"
+              element={
+                <RequireAuth>
+                  <AppShell />
+                </RequireAuth>
+              }
+            >
               <Route index element={<DashboardPage />} />
               <Route path="inspect" element={<NewInspectionPage />} />
               <Route path="history" element={<HistoryReportsPage />} />

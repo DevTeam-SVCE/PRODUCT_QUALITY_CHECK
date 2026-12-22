@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Download, Info, Printer } from 'lucide-react';
 import {
-  inspectionFileContentUrl,
   type EngineReport,
   type FeatureMeasurement,
   type InspectionFileMetadata,
@@ -10,6 +9,7 @@ import {
   type ScaleInfo,
 } from '../../api/pqcApi';
 import { formatBytes } from '../../utils/inspectionValidation';
+import { AuthedFileLink, AuthedImage } from '../files/AuthedFile';
 import { FeatureStatusIndicator, QcVerdictBadge } from '../ui/StatusBadge';
 import { useAppTranslation } from '../../i18n/LanguageContext';
 
@@ -50,6 +50,20 @@ export interface InspectionResultsViewProps {
   measurementUnits?: InspectionMeasurementsResponse['units'] | null;
   /** GET /inspections/{id}/files → files. */
   files: InspectionFileMetadata[];
+}
+
+/** What the millimetre values are (backend scale.measurement_basis.kind). */
+const MEASUREMENT_KIND_LABEL: Record<NonNullable<ScaleInfo['measurement_basis']>['kind'], string> = {
+  calibrated_measurement: 'calibrated measurement',
+  image_estimate: 'image-based estimate',
+  pixels_only: 'pixels only',
+};
+
+/** Size of a feature: Ø for holes, length × width for openings. */
+function sizeText(v: { d?: number | null; size?: number | null; length?: number | null; width?: number | null } | null | undefined, key: 'd' | 'size'): string {
+  if (!v) return '—';
+  if (v.length != null && v.width != null) return `${num(v.length)}×${num(v.width)}`;
+  return num(v[key]);
 }
 
 /** How each backend scale source is described to the operator. */
@@ -267,22 +281,26 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
 
             <div className="no-print flex flex-wrap items-center gap-2">
               {measurementsCsvFile && (
-                <a
-                  href={inspectionFileContentUrl(id, measurementsCsvFile.file_id)}
+                <AuthedFileLink
+                  inspectionId={id}
+                  fileId={measurementsCsvFile.file_id}
+                  fileName={measurementsCsvFile.original_filename}
                   className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE3E8] bg-[#F2F5F7] px-3 py-1.5 text-xs font-medium text-[#17232D] hover:border-[#087E8B] hover:text-[#087E8B] whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.results.exportCsv}</span>
-                </a>
+                </AuthedFileLink>
               )}
               {reportJsonFile && (
-                <a
-                  href={inspectionFileContentUrl(id, reportJsonFile.file_id)}
+                <AuthedFileLink
+                  inspectionId={id}
+                  fileId={reportJsonFile.file_id}
+                  fileName={reportJsonFile.original_filename}
                   className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE3E8] bg-[#F2F5F7] px-3 py-1.5 text-xs font-medium text-[#17232D] hover:border-[#087E8B] hover:text-[#087E8B] whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.results.exportJson}</span>
-                </a>
+                </AuthedFileLink>
               )}
               <button
                 type="button"
@@ -365,6 +383,27 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                   {` · ${scale.independent ? 'independent' : 'not independent'}`}
                   {` · ${scale.validated ? 'validated' : 'not validated'}`}
                 </p>
+                {scale.measurement_basis && (
+                  <p data-testid="measurement-basis" className="mt-1">
+                    <span className="font-semibold">Measurements:</span>{' '}
+                    {MEASUREMENT_KIND_LABEL[scale.measurement_basis.kind]} — {scale.measurement_basis.statement}
+                    {scale.measurement_basis.image_uncertainty_mm && (
+                      <span className="text-[#647586]">
+                        {' '}
+                        Image-noise uncertainty only:{' '}
+                        {Object.entries(scale.measurement_basis.image_uncertainty_mm)
+                          .map(([k, v]) => `${k.replace(/_/g, ' ')} ±${v.toFixed(2)} mm`)
+                          .join(', ')}
+                        {(scale.measurement_basis.uncertainty_excludes ?? []).length > 0 &&
+                          ` (excludes ${(scale.measurement_basis.uncertainty_excludes ?? []).join(', ')})`}
+                        .
+                      </span>
+                    )}
+                    {!scale.measurement_basis.accuracy_validated && (
+                      <span className="font-semibold text-[#9A5B00]"> Physical accuracy not validated.</span>
+                    )}
+                  </p>
+                )}
                 {(scale.issues ?? []).length > 0 && (
                   <ul className="mt-1 list-disc pl-5 text-[#647586]">
                     {(scale.issues ?? []).map((issue, i) => (
@@ -420,18 +459,21 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
           )}
           <div className="relative mt-4 w-full overflow-hidden rounded-lg border border-[#DCE3E8] bg-[#17232D]">
             {activeImage ? (
-              <a
-                href={inspectionFileContentUrl(id, activeImage.file_id)}
+              <AuthedFileLink
+                inspectionId={id}
+                fileId={activeImage.file_id}
+                fileName={activeImage.original_filename}
                 target="_blank"
                 rel="noreferrer"
                 title="Open full size"
               >
-                <img
-                  src={inspectionFileContentUrl(id, activeImage.file_id)}
+                <AuthedImage
+                  inspectionId={id}
+                  fileId={activeImage.file_id}
                   alt={IMAGE_KIND_LABEL[activeImage.kind] ?? activeImage.kind}
                   className="w-full object-contain"
                 />
-              </a>
+              </AuthedFileLink>
             ) : (
               <div className="flex aspect-square items-center justify-center p-6 text-center text-xs text-[#8495A5]">
                 {t.results.noImageAvailable}
@@ -518,10 +560,10 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                   <th className="py-2 px-1.5 font-medium">{t.results.colStatus}</th>
                   <th className="py-2 px-1.5 font-medium">dimension check</th>
                   <th className="py-2 px-1.5 font-medium">QC status</th>
-                  <th className="py-2 px-1.5 text-right font-medium">nominal x / y / Ø (mm)</th>
-                  <th className="py-2 px-1.5 text-right font-medium">measured x / y / Ø (mm)</th>
+                  <th className="py-2 px-1.5 text-right font-medium">nominal x / y / Ø or L×W (mm)</th>
+                  <th className="py-2 px-1.5 text-right font-medium">measured x / y / Ø or L×W (mm)</th>
                   <th className="py-2 px-1.5 text-right font-medium">position dev (mm)</th>
-                  <th className="py-2 px-1.5 text-right font-medium">Ø dev (mm)</th>
+                  <th className="py-2 px-1.5 text-right font-medium">Ø / size dev (mm)</th>
                   <th className="py-2 px-1.5 text-right font-medium">tol size / pos (mm)</th>
                   <th className="py-2 px-1.5 font-medium">tolerance sources</th>
                   <th className="py-2 pl-2 font-medium">{t.results.colNotes}</th>
@@ -547,16 +589,16 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                       {m.qc_status ?? 'not evaluated'}
                     </td>
                     <td className="py-2.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#17232D]">
-                      {num(m.nominal?.x)} / {num(m.nominal?.y)} / {num(m.nominal?.d)}
+                      {num(m.nominal?.x)} / {num(m.nominal?.y)} / {sizeText(m.nominal, 'd')}
                     </td>
                     <td className="py-2.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#17232D]">
-                      {m.measured ? `${num(m.measured.x)} / ${num(m.measured.y)} / ${num(m.measured.size)}` : '—'}
+                      {m.measured ? `${num(m.measured.x)} / ${num(m.measured.y)} / ${sizeText(m.measured, 'size')}` : '—'}
                     </td>
                     <td className="py-2.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#17232D]">
                       {num(m.position_dev_mm)}
                     </td>
                     <td className="py-2.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#17232D]">
-                      {num(m.diameter_dev_mm)}
+                      {num(m.diameter_dev_mm ?? m.size_dev_mm)}
                     </td>
                     <td className="py-2.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap text-[#17232D]">
                       {m.tol_mm == null && m.pos_tol_mm == null ? '—' : `${num(m.tol_mm, 2)} / ${num(m.pos_tol_mm, 2)}`}
@@ -591,13 +633,15 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                     {f.size_bytes != null ? formatBytes(f.size_bytes) : ''}
                   </span>
                 </div>
-                <a
-                  href={inspectionFileContentUrl(id, f.file_id)}
+                <AuthedFileLink
+                  inspectionId={id}
+                  fileId={f.file_id}
+                  fileName={f.original_filename}
                   className="no-print inline-flex items-center gap-1 rounded border border-[#DCE3E8] px-2.5 py-1 font-medium text-[#087E8B] hover:border-[#087E8B]"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Download</span>
-                </a>
+                </AuthedFileLink>
               </li>
             ))}
           </ul>

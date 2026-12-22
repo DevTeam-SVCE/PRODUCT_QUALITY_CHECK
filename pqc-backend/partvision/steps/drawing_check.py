@@ -164,7 +164,8 @@ def drawing_unknown(ctx):
     border on the image."""
     D, A, F = ctx.results["drawing_load"], ctx.results["drawing_align"], ctx.results["drawing_features"]
     missing = {r["id"] for r in F["results"] if r.get("status") == "MISSING"}
-    not_itself = {r["id"] for r in F["results"] if r.get("status") == "DEVIATES" and r.get("kind") in ("opening", "contour")}
+    not_itself = {r["id"] for r in F["results"] if r.get("status") == "DEVIATES" and r.get("kind") in ("opening", "contour")
+                  and not r.get("size_only")}  # a window cut to another size still explains its own place
     found = find_unknown(ctx, D["model"], A["sim"], A["res"], missing, not_itself)
     for u in found:
         F["rows"].append([u["id"], "not in drawing", "", "", "", "", f"{u['mm'][0]:.3f}", f"{u['mm'][1]:.3f}",

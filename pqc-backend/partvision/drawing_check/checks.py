@@ -14,7 +14,7 @@ import numpy as np
 
 from ..config import C
 from ..core import odd
-from ..holefit import measure_round_hole, rect_edge_fit
+from ..holefit import measure_round_hole, rect_edge_fit, rect_scale_scan
 from .common import _k, _resample
 from .edges import _normals, edge_offsets
 
@@ -361,14 +361,34 @@ def check_opening(ctx, f, sim):
     if f.get("shape") == "rectangular" and C["matching"]["opening_rect_fit"]:
         # its four edges, from the expected rectangle (as the drawing-free analysis measures a window): robust to a
         # backdrop that is shaded or partly lit, which breaks a brightness segmentation of the inside
-        r = rect_edge_fit(ctx, cv2.minAreaRect(poly.astype(np.float32).reshape(-1, 1, 2)))
+        rect = cv2.minAreaRect(poly.astype(np.float32).reshape(-1, 1, 2))
+        seeds = [(rect, 1.0)]
+        ks = C["analysis"]["rect_scan"]
+        scan = rect_scale_scan(ctx, rect)
+        if scan and scan[1] >= ks["min_contrast"] and abs(scan[0] - 1) > ks["use_beyond"]:
+            # the strongest concentric rectangle is clearly not the drawn size (a window cut smaller/larger):
+            # fit the four edges there first, so its real size is measured instead of reported as missing
+            seeds.insert(0, ((rect[0], (rect[1][0] * scan[0], rect[1][1] * scan[0]), rect[2]), scan[0]))
+        r = None
+        for seed, seed_scale in seeds:
+            r = rect_edge_fit(ctx, seed)
+            if r and not r["ok"] and seed_scale != 1.0:
+                # an off-centre seed puts one side near the end of its search band: fit again from the first fit
+                r = rect_edge_fit(ctx, cv2.minAreaRect(np.array(r["corners"], np.float32).reshape(-1, 1, 2)))
+            if r and not r["ok"] and seed_scale != 1.0 and r["std"] <= ks["weak_max_scatter_px"] \
+                    and r["rays"] >= C["analysis"]["rect_fit"]["min_point_frac"] * r["of"]:
+                r = dict(r, ok=True, weak=True)  # double edge (face + wall in perspective): flagged, not dropped
+            if r and r["ok"]:
+                break
         if r and r["ok"]:
+            out["size_scan"] = dict(scale=round(seed_scale, 3), contrast=round(scan[1], 2)) if scan else None
             fit = np.zeros_like(exp)
             corners = np.array(r["corners"])
             cv2.fillPoly(fit, [(corners - [xa, ya]).astype(np.int32)], 1)
             iou = float((fit & exp).sum() / max((fit | exp).sum(), 1))
             out.update(meas_x=r["x"], meas_y=r["y"], meas_L=r["length"], meas_W=r["width"], iou=iou,
-                       meas_contour=corners.tolist(), method="4-edge line fit", fit_std_px=r["std"])
+                       meas_contour=corners.tolist(), fit_std_px=r["std"],
+                       method="4-edge line fit" + (f" (weak: edge scatter {r['std']:.1f} px)" if r.get("weak") else ""))
             return out
     g = ctx.gray[ya:yb, xa:xb].astype(np.float32)
     kb = max(1, int(k["band_frac"] * min(w, h)))

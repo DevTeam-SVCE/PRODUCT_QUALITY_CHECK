@@ -187,6 +187,21 @@ class TestRequestProcessingService(unittest.TestCase):
         self.assertEqual(outcome.code, ProcessingFailureCode.INVALID_INPUT)
         self.assertEqual(list(self.processing_root.iterdir()), [])
 
+    def test_wellformed_dxf_without_a_closed_outline_is_rejected_with_the_engine_reason(self):
+        drawing = self.root / "no_outline.dxf"
+        drawing.write_text("0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n0\n0\nENDSEC\n"
+                           "0\nEOF\n")
+        outcome = asyncio.run(process_inspection(
+            self.image_path,
+            drawing,
+            {"profile": "drawing"},
+            self.processing_root,
+            timeout_seconds=60,
+        ))
+        self.assertIsInstance(outcome, ProcessingFailure)
+        self.assertEqual(outcome.code, ProcessingFailureCode.ENGINE_REJECTED_INPUT)
+        self.assertIn("No closed outline", outcome.diagnostic)
+
     def test_bad_options_are_rejected_before_child_is_started(self):
         outcome = asyncio.run(process_inspection(
             self.image_path,

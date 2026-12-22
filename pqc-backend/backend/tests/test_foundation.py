@@ -86,7 +86,7 @@ class TestBackendModels(unittest.TestCase):
     def test_expected_tables_and_synchronous_status_are_separate_from_engine_result(self):
         self.assertEqual(
             set(Base.metadata.tables),
-            {"users", "inspections", "files", "inspection_feature_results"},
+            {"users", "auth_sessions", "inspections", "files", "inspection_feature_results"},
         )
         self.assertIn("status", Inspection.__table__.columns)
         self.assertIn("result_status", Inspection.__table__.columns)

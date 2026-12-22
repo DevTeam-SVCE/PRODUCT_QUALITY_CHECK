@@ -379,6 +379,27 @@ class TestInspectionSubmission(unittest.TestCase):
         self.assertEqual(inspection.error_code, "DEPENDENCY_MISSING")
         self.assertEqual({item.kind for item in self.file_records()}, {"SOURCE_IMAGE", "SOURCE_DRAWING"})
 
+    def test_engine_rejection_returns_the_engine_reason_without_paths(self):
+        async def reject(*_args, **_kwargs):
+            from backend.partvision_backend.processing_service import ProcessingFailure, ProcessingFailureCode
+
+            return ProcessingFailure(
+                ProcessingFailureCode.ENGINE_REJECTED_INPUT,
+                "The inspection engine could not process the submitted input.",
+                "No closed outline found in the drawing /srv/pqc/data/uploads/abc/drawing.dxf.",
+            )
+
+        with mock.patch.object(inspection_routes, "process_inspection", new=reject):
+            response = self.post(files={
+                "image": ("part.png", PNG_BYTES, "image/png"),
+                "drawing": ("part.json", JSON_DRAWING, "application/json"),
+            })
+        self.assert_error(response, 422, "INSPECTION_INPUT_INVALID")
+        message = response.json()["message"]
+        self.assertIn("No closed outline found in the drawing", message)
+        self.assertNotIn("/srv/pqc", message)
+        self.assertEqual(self.inspections()[0].status, "FAILED")
+
     def test_processing_timeout_maps_to_504_and_persists_failure(self):
         async def time_out(*_args, **_kwargs):
             from backend.partvision_backend.processing_service import ProcessingFailure, ProcessingFailureCode

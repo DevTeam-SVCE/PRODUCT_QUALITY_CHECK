@@ -22,6 +22,8 @@ class XY(TypedDict, total=False):
     y: float
     d: float        # nominal diameter (holes)
     size: float     # measured size (holes: diameter)
+    length: float   # openings: longer side (mm)
+    width: float    # openings: shorter side (mm)
 
 
 class FeatureResult(TypedDict, total=False):
@@ -35,6 +37,10 @@ class FeatureResult(TypedDict, total=False):
     measured: XY
     position_dev_mm: float
     diameter_dev_mm: float
+    size_dev_mm: float            # openings: the larger (signed) of length_dev_mm / width_dev_mm
+    length_dev_mm: float
+    width_dev_mm: float
+    size_only: bool               # openings: same rectangle at its drawn place, cut to another size
     tol_mm: float
     pos_tol_mm: float
     tol_source: str               # TOL_SOURCES

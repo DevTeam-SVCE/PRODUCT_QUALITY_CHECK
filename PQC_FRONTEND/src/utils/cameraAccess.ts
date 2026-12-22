@@ -20,13 +20,14 @@ export function isCameraApiAvailable(): boolean {
 export function buildCameraConstraints(
   facingMode: CameraFacingMode,
   deviceId?: string | null,
+  size: { width: number; height: number } = { width: 1280, height: 720 },
 ): MediaStreamConstraints {
   if (deviceId) {
     return {
       video: {
         deviceId: { exact: deviceId },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        width: { ideal: size.width },
+        height: { ideal: size.height },
       },
       audio: false,
     };
@@ -35,11 +36,29 @@ export function buildCameraConstraints(
   return {
     video: {
       facingMode: { ideal: facingMode },
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
+      width: { ideal: size.width },
+      height: { ideal: size.height },
     },
     audio: false,
   };
+}
+
+/** Resolution the capture page asks for: the A4 reference frame needs >= 2 px/mm (same as the camera app). */
+export const CAPTURE_RESOLUTION = { width: 1920, height: 1080 } as const;
+
+/**
+ * Open the rear camera at CAPTURE_RESOLUTION; when the driver rejects those constraints (desktop webcams), retry
+ * once with { video: true }. Throws the final getUserMedia error (classify it with classifyCameraError).
+ */
+export async function openCameraStream(
+  getUserMedia: (c: MediaStreamConstraints) => Promise<MediaStream> = (c) => navigator.mediaDevices.getUserMedia(c),
+): Promise<MediaStream> {
+  try {
+    return await getUserMedia(buildCameraConstraints('environment', null, CAPTURE_RESOLUTION));
+  } catch (err) {
+    if (!shouldRetryWithBasicConstraints(err)) throw err;
+    return getUserMedia({ video: true, audio: false });
+  }
 }
 
 export function extractErrorName(err: unknown): string {

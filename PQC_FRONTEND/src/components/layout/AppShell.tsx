@@ -1,11 +1,16 @@
-import React from 'react';
-import { Link, Outlet } from 'react-router-dom';
-import { Globe, Home } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Globe, Home, LogOut } from 'lucide-react';
+import { logout } from '../../api/pqcApi';
+import { getSession, onSessionChange, type StoredSession } from '../../api/session';
 import { AppBottomBar } from '../navigation/AppBottomBar';
 import { useAppTranslation } from '../../i18n/LanguageContext';
 
 export const AppShell: React.FC = () => {
   const { t, language, setLanguage } = useAppTranslation();
+  const navigate = useNavigate();
+  const [session, setSessionState] = useState<StoredSession | null>(() => getSession());
+  useEffect(() => onSessionChange(setSessionState), []);
 
   return (
     <div className="min-h-screen bg-[#F2F5F7] text-[#455563] flex flex-col">
@@ -39,6 +44,25 @@ export const AppShell: React.FC = () => {
                 <option value="hi">हिन्दी</option>
               </select>
             </div>
+
+            {session && (
+              <div className="inline-flex items-center gap-2" data-testid="session-user">
+                <span className="hidden sm:inline text-xs text-[#455563] max-w-[160px] truncate">
+                  {session.user.display_name || session.user.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await logout();
+                    navigate('/login');
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-[#DCE3E8] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#17232D] hover:border-[#DC5454] hover:text-[#DC5454]"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
 
             <Link
               to="/"

@@ -19,6 +19,8 @@
  *   GET/POST /api/v1/capture/lens-calibration (+ /reset)
  */
 
+import { clearSession, getToken, setSession, type StoredSession } from './session';
+
 export const API_BASE_URL: string = (
   import.meta.env?.VITE_INSPECTION_API_BASE_URL ||
   // Node (tests / e2e) has no import.meta.env: allow the same variable from the process environment
@@ -144,10 +146,24 @@ export function describeApiError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** init with "Authorization: Bearer <token>" added while this tab has a login session. */
+export function withAuth(init: RequestInit = {}): RequestInit {
+  const token = getToken();
+  if (!token) return init;
+  const headers = new Headers(init.headers ?? {});
+  headers.set('Authorization', `Bearer ${token}`);
+  return { ...init, headers };
+}
+
+/** A 401 for the session means it is gone (expired, revoked, or login now required): forget it locally. */
+function handleUnauthorized(status: number, code: string): void {
+  if (status === 401 && (code === 'INVALID_SESSION' || code === 'AUTHENTICATION_REQUIRED')) clearSession();
+}
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, withAuth(init));
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK_ERROR', `Cannot reach the backend at ${API_BASE_URL}.`);
@@ -171,6 +187,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
       detail?: unknown;
     };
     if (typeof envelope.error_code === 'string') {
+      handleUnauthorized(response.status, envelope.error_code);
       throw new ApiError(
         response.status,
         envelope.error_code,
@@ -365,7 +382,7 @@ export function inspectionFileContentUrl(inspectionId: string, fileId: string): 
 export async function downloadInspectionFile(inspectionId: string, fileId: string, signal?: AbortSignal): Promise<Blob> {
   let response: Response;
   try {
-    response = await fetch(inspectionFileContentUrl(inspectionId, fileId), { signal });
+    response = await fetch(inspectionFileContentUrl(inspectionId, fileId), withAuth({ signal }));
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK_ERROR', `Cannot reach the backend at ${API_BASE_URL}.`);
@@ -380,6 +397,7 @@ export async function downloadInspectionFile(inspectionId: string, fileId: strin
     } catch {
       // non-JSON error body
     }
+    handleUnauthorized(response.status, code);
     throw new ApiError(response.status, code, message);
   }
   return response.blob();
@@ -570,7 +588,7 @@ export function captureFileUrl(path: string): string {
 export async function downloadCaptureFile(path: string, signal?: AbortSignal): Promise<Blob> {
   let response: Response;
   try {
-    response = await fetch(captureFileUrl(path), { signal });
+    response = await fetch(captureFileUrl(path), withAuth({ signal }));
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK_ERROR', `Cannot reach the backend at ${API_BASE_URL}.`);
@@ -585,6 +603,7 @@ export async function downloadCaptureFile(path: string, signal?: AbortSignal): P
     } catch {
       // non-JSON error body
     }
+    handleUnauthorized(response.status, code);
     throw new ApiError(response.status, code, message);
   }
   return response.blob();
@@ -608,4 +627,58 @@ export function addLibraryPart(step: File, name: string, signal?: AbortSignal): 
   form.append('step', step, step.name);
   form.append('name', name);
   return request(`${V1}/library/parts`, { method: 'POST', body: form, signal });
+}
+
+// ---------------------------------------------------------------------------
+// Authentication (POST/GET /api/v1/auth/*)
+// ---------------------------------------------------------------------------
+
+export interface AuthConfig {
+  auth_required: boolean;
+  registration_open: boolean;
+  has_users: boolean;
+}
+
+interface SessionResponse {
+  access_token: string;
+  token_type: string;
+  expires_at: string;
+  user: StoredSession['user'];
+}
+
+function storeSession(r: SessionResponse): StoredSession {
+  const session = { token: r.access_token, expiresAt: r.expires_at, user: r.user };
+  setSession(session);
+  return session;
+}
+
+/** GET /api/v1/auth/config: whether login is required and whether an account can be created now. */
+export function getAuthConfig(signal?: AbortSignal): Promise<AuthConfig> {
+  return request(`${V1}/auth/config`, { signal });
+}
+
+/** POST /api/v1/auth/login; stores the session in this tab. */
+export async function login(email: string, password: string, signal?: AbortSignal): Promise<StoredSession> {
+  return storeSession(await request<SessionResponse>(`${V1}/auth/login`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+  }));
+}
+
+/** POST /api/v1/auth/register (first account always; others only when the backend allows registration). */
+export async function register(email: string, password: string, displayName?: string, signal?: AbortSignal): Promise<StoredSession> {
+  return storeSession(await request<SessionResponse>(`${V1}/auth/register`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, display_name: displayName || null }),
+  }));
+}
+
+/** POST /api/v1/auth/logout (revokes the session on the backend), then forgets it locally. */
+export async function logout(): Promise<void> {
+  try {
+    if (getToken()) await fetch(`${V1}/auth/logout`, withAuth({ method: 'POST' }));
+  } catch {
+    // offline: the local session is still cleared; the backend session expires on its own
+  } finally {
+    clearSession();
+  }
 }

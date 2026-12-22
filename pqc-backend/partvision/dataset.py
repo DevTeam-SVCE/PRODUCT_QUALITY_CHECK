@@ -25,6 +25,7 @@ manifest.json, one entry per image (path relative to the input folder):
                       separately: a synthetic image never proves real-world accuracy)
     expected_verdict  optional: PASS | REJECT | NEEDS_REVIEW | DETECTION_ONLY
     expected_defects  ;-separated: none, missing_hole, extra_hole, misplaced_hole, wrong_size_hole,
+                      wrong_size_opening (window / slot cut to another size), missing_opening,
                       wrong_pattern, mirrored, wrong_part
 
 Without a manifest the labels are guessed from folder and file names (tokens such as square/box, circular/circle/
@@ -49,8 +50,8 @@ UNSUPPORTED_EXTENSIONS = (".heic", ".heif", ".gif", ".raw", ".cr2", ".nef", ".dn
 MODELS = ("square", "circular", "unknown")
 SOURCES = ("real_photo", "whatsapp", "synthetic", "ai_generated", "other")
 SYNTHETIC_SOURCES = ("synthetic", "ai_generated")
-DEFECTS = ("none", "missing_hole", "extra_hole", "misplaced_hole", "wrong_size_hole", "wrong_pattern", "mirrored",
-           "wrong_part")
+DEFECTS = ("none", "missing_hole", "extra_hole", "misplaced_hole", "wrong_size_hole", "wrong_size_opening",
+           "missing_opening", "wrong_pattern", "mirrored", "wrong_part")
 VERDICTS = ("PASS", "REJECT", "NEEDS_REVIEW", "DETECTION_ONLY")
 MANIFEST_COLUMNS = ["file", "model", "face", "source", "expected_verdict", "expected_defects", "notes"]
 
@@ -195,6 +196,12 @@ def evidence(rep, ident):
                 found.add("misplaced_hole")
             if isinstance(size, (int, float)) and abs(size) > (r.get("tol_mm") or 0):
                 found.add("wrong_size_hole")
+        if kind == "opening" and dim == "DEVIATES":
+            size = r.get("size_dev_mm")
+            if isinstance(size, (int, float)) and abs(size) > (r.get("tol_mm") or 0):
+                found.add("wrong_size_opening")
+        if kind in ("opening", "contour") and status == "MISSING":
+            found.add("missing_opening")
         if r.get("id") == "SPACING" and status == "DEVIATES":
             found.add("misplaced_hole")
         if r.get("id") == "PATTERN" and status in ("DEVIATES", "CAN'T VERIFY"):

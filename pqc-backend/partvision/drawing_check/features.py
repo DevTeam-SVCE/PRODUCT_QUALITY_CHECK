@@ -5,6 +5,7 @@ uncertainties, Judge, output rows). It measures the feature, judges it, draws it
 table row and one result. Add a new drawing feature kind by registering a function for it here.
 """
 import math
+from statistics import NormalDist
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -213,8 +214,13 @@ def check_contour_feature(ctx, f, S):
     fr = float(r["found"].mean())
     if fr < ko["contour_min_visible"]:
         st, note = "UNCERTAIN", f"edge visible on only {fr:.0%} of the contour"
+        p_dev = None
     else:
-        st, note = verdict(float(np.percentile(np.abs(dev[r["found"]]), ko["contour_percentile"])), None, f)
+        p_dev = float(np.percentile(np.abs(dev[r["found"]]), ko["contour_percentile"]))
+        # the p-th percentile of |edge offset| of a PERFECT contour is z_p x the per-point uncertainty (|normal|
+        # noise), not 1 x: the guard band for that statistic is scaled accordingly
+        z = NormalDist().inv_cdf(0.5 + ko["contour_percentile"] / 200.0)
+        st, note = verdict(p_dev, None, f, u_pos=z * S.judge.unc_edge)
     dim = st
     det = bool(fr >= ko["contour_min_visible"] and np.median(np.abs(dev[r["found"]]))
                <= max(det_pos, ko["detect_min_mm"])) if r["found"].any() else False
@@ -235,7 +241,10 @@ def check_contour_feature(ctx, f, S):
                  f"{f['length']:.2f} x {f['width']:.2f}", "", "", "", "", "",
                  format_tol(f['tol'], f['pos_tol']), st, note, dim, "yes" if det else "no"])
     results.append(dict(id=fid, kind="contour", status=st, dimension_check=dim, detected=det, note=note, edge_found=fr,
-                        **_tolerance(f)))
+                        edge_dev_percentile=ko["contour_percentile"],
+                        edge_dev_mm=None if p_dev is None else round(p_dev, 4),
+                        median_offset_mm=round(float(np.median(dev[r["found"]])), 4) if r["found"].any() else None,
+                        uncertainty_mm=round(float(S.judge.unc_edge), 4), **_tolerance(f)))
 
 
 @feature_check("opening")
@@ -247,12 +256,22 @@ def check_opening_feature(ctx, f, S):
     st, note = r.get("status"), r.get("note", "")
     mx = my = mL = dpos = ""
     det = None
+    size_only = False
     if "meas_x" in r:
         c_exp = sim(np.array([[f["cx"], f["cy"]]]))[0]
         ls = sim.local_scale(f["cx"], f["cy"])
         dpos_v = math.hypot(r["meas_x"] - c_exp[0], r["meas_y"] - c_exp[1]) / ls
         dL, dW = (r["meas_L"] / ls - f["length"]), (r["meas_W"] / ls - f["width"])
-        st, note = verdict(dpos_v, max(dL, dW, key=abs), f, extra_bad=r["iou"] < _k("opening_check")["ok_min_iou"])
+        # the 4-edge fit's own scatter bounds how well the size is known (a weak fit on a double edge): the guard
+        # band never uses less than it, so a borderline size on a weak fit stays CAN'T VERIFY
+        u_fit = float(r.get("fit_std_px") or 0.0) / ls
+        # the same rectangle, centred where drawn, only cut to another size: a size deviation of THIS opening (its
+        # low overlap only restates the size difference, which the size check judges with its uncertainty)
+        size_only = r["method"].startswith("4-edge") and \
+            dpos_v <= _k("opening_check")["size_only_max_offset"] * min(f["length"], f["width"])
+        st, note = verdict(dpos_v, max(dL, dW, key=abs), f,
+                           extra_bad=r["iou"] < _k("opening_check")["ok_min_iou"] and not size_only,
+                           u_pos=max(S.judge.unc_edge, u_fit), u_size=max(S.judge.unc_edge, u_fit))
         det = r["iou"] >= _k("opening_check")["detected_min_iou"] \
             and detected(dpos_v, max(dL, dW, key=abs), min(f["length"], f["width"]))
         note = (note + "; " if note else "") + f"overlap with drawing {r['iou']:.0%}; L {dL:+.2f} W {dW:+.2f} mm" \
@@ -262,7 +281,8 @@ def check_opening_feature(ctx, f, S):
         mL = f"{r['meas_L'] / ls:.2f} x {r['meas_W'] / ls:.2f}"
         dpos = f"{dpos_v:.3f}"
         size_lim = max(S.judge.det_size, S.judge.dsf * min(f["length"], f["width"]))
-        if r["iou"] < _k("opening_check")["detected_min_iou"] and abs(max(dL, dW, key=abs)) > size_lim:
+        if r["iou"] < _k("opening_check")["detected_min_iou"] and abs(max(dL, dW, key=abs)) > size_lim \
+                and not size_only:
             # what is there neither overlaps the opening enough to count as found nor has its size: not this
             # opening (a shadow or shading patch); a real opening shifted at its own size stays DEVIATES
             st, det = "MISSING", False
@@ -281,8 +301,15 @@ def check_opening_feature(ctx, f, S):
     rows.append([fid, f"opening ({f['shape']})", f["rank"], f"{f['cx']:.3f}", f"{f['cy']:.3f}",
                  f"{f['length']:.2f} x {f['width']:.2f}", mx, my, mL, dpos, "",
                  format_tol(f['tol'], f['pos_tol']), st, note, dim, "" if det is None else ("yes" if det else "no")])
+    extra = {}
+    if mx:
+        extra = dict(position_dev_mm=round(dpos_v, 4), length_dev_mm=round(dL, 4), width_dev_mm=round(dW, 4),
+                     size_dev_mm=round(max(dL, dW, key=abs), 4), fit_std_px=r.get("fit_std_px"))
     results.append(dict(id=fid, kind="opening", status=st, dimension_check=dim, detected=det, note=note,
-                        measured=dict(x=float(mx), y=float(my), size=None) if mx else None, **_tolerance(f)))
+                        nominal=dict(x=f["cx"], y=f["cy"], length=f["length"], width=f["width"]),
+                        measured=dict(x=float(mx), y=float(my), size=None, length=r["meas_L"] / ls,
+                                      width=r["meas_W"] / ls) if mx else None,
+                        size_only=bool(size_only and mx), **extra, **_tolerance(f)))
 
 
 @feature_check("other")

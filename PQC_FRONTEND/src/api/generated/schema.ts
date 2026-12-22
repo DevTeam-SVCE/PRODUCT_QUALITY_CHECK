@@ -19,6 +19,13 @@ export interface AddedView {
   view: string;
 }
 
+export interface AuthConfig {
+  auth_required: boolean;
+  has_users: boolean;
+  /** True when POST /auth/register would accept a new account now. */
+  registration_open: boolean;
+}
+
 export interface Body_add_part_api_v1_library_parts_post {
   /** Part name: letters, digits, '_', '-', '.' (max 64). */
   name: string;
@@ -54,6 +61,11 @@ export interface CaptureSessionOptions {
   part_height_mm?: number;
 }
 
+export interface Credentials {
+  email: string;
+  password: string;
+}
+
 export interface ErrorDetail {
   error_code: string;
   location?: Array<string | number> | null;
@@ -67,7 +79,9 @@ export interface ErrorResponse {
 }
 
 export interface FeatureMeasured {
+  length?: number | null;
   size?: number | null;
+  width?: number | null;
   x?: number | null;
   y?: number | null;
 }
@@ -77,13 +91,17 @@ export interface FeatureMeasurement {
   detected?: boolean | null;
   diameter_dev_mm?: number | null;
   dimension_check?: string | null;
+  /** Inner contours: percentile of |edge offset|. */
+  edge_dev_mm?: number | null;
   edge_found?: number | null;
   feature_id: string;
   fraction_out?: number | null;
   kind?: string | null;
+  length_dev_mm?: number | null;
   max_excess_mm?: number | null;
   max_shortfall_mm?: number | null;
   measured?: FeatureMeasured | null;
+  median_offset_mm?: number | null;
   nominal?: FeatureNominal | null;
   note?: string | null;
   pos_tol_mm?: number | null;
@@ -93,14 +111,22 @@ export interface FeatureMeasurement {
   qc_status?: string | null;
   rms_mm?: number | null;
   shape?: string | null;
+  /** Openings: the larger signed length/width deviation. */
+  size_dev_mm?: number | null;
+  /** Opening at its drawn place, cut to another size. */
+  size_only?: boolean | null;
   size_tolerance_source?: string | null;
   status: string;
   tol_mm?: number | null;
   tolerance_source?: string | null;
+  uncertainty_mm?: number | null;
+  width_dev_mm?: number | null;
 }
 
 export interface FeatureNominal {
   d?: number | null;
+  length?: number | null;
+  width?: number | null;
   x?: number | null;
   y?: number | null;
 }
@@ -226,6 +252,15 @@ export interface LibraryListResponse {
   drawings: LibraryDrawing[];
 }
 
+/** What the millimetre values are: calibrated_measurement, image_estimate or pixels_only. accuracy_validated is False until measurements are compared with independently measured parts. */
+export interface MeasurementBasis {
+  accuracy_validated?: boolean;
+  image_uncertainty_mm?: Record<string, number> | null;
+  kind: "calibrated_measurement" | "image_estimate" | "pixels_only";
+  statement: string;
+  uncertainty_excludes?: string[];
+}
+
 export interface MeasurementUnits {
   deviations?: string;
   nominal_and_measured?: string;
@@ -248,6 +283,12 @@ export interface QCVerdict {
   verdict: "PASS" | "REJECT" | "NEEDS_REVIEW" | "DETECTION_ONLY";
 }
 
+export interface Registration {
+  display_name?: string | null;
+  email: string;
+  password: string;
+}
+
 /** Where the inspection's mm scale came from. Only a verified, validated capture_calibration supports PASS. */
 export interface ScaleInfo {
   capture?: Record<string, unknown> | null;
@@ -255,6 +296,7 @@ export interface ScaleInfo {
   engine_scale_from?: string | null;
   independent?: boolean;
   issues?: string[];
+  measurement_basis?: MeasurementBasis | null;
   mm_per_px?: number | null;
   source: "capture_calibration" | "manual_entry" | "drawing_fit" | "none";
   units?: ScaleUnits | null;
@@ -267,10 +309,23 @@ export interface ScaleUnits {
   image_dims_mm_available?: boolean;
 }
 
+export interface SessionResponse {
+  access_token: string;
+  expires_at: string;
+  token_type?: string;
+  user: UserInfo;
+}
+
 export interface SkippedView {
   face: string;
   reason: string;
   view: string;
+}
+
+export interface UserInfo {
+  display_name?: string | null;
+  email: string;
+  id: string;
 }
 
 export interface ValidationError {

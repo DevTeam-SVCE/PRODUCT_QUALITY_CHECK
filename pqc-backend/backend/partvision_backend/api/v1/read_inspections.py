@@ -290,7 +290,9 @@ def get_inspection_measurements(
             "x": row.nominal_x, "y": row.nominal_y, "d": row.nominal_size,
         })
         if row.measured_x is not None or row.measured_y is not None or row.measured_size is not None:
-            detail["measured"] = {"x": row.measured_x, "y": row.measured_y, "size": row.measured_size}
+            stored = detail.get("measured") if isinstance(detail.get("measured"), dict) else {}
+            # the columns are authoritative for x / y / size; other measured values (opening length / width) stay
+            detail["measured"] = {**stored, "x": row.measured_x, "y": row.measured_y, "size": row.measured_size}
         else:
             detail.pop("measured", None)  # no measured values stored: do not present empty ones
         for key in ("dimension_check", "position_dev_mm", "diameter_dev_mm", "tol_mm", "pos_tol_mm", "qc_status"):

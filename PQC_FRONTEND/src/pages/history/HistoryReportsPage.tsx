@@ -1,3 +1,4 @@
+import { AuthedFileLink } from '../../components/files/AuthedFile';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -16,7 +17,6 @@ import { AlertCircle, Download, FileBarChart2, FolderOpen, Loader2, RefreshCw } 
 import { useAppTranslation } from '../../i18n/LanguageContext';
 import {
   describeApiError,
-  inspectionFileContentUrl,
   listInspections,
   type InspectionHistoryResponse,
   type InspectionProfile,
@@ -458,13 +458,15 @@ export const HistoryReportsPage: React.FC = () => {
                           {f.size_bytes != null ? formatBytes(f.size_bytes) : '—'}
                         </p>
                       </div>
-                      <a
-                        href={inspectionFileContentUrl(detail.inspection.inspection_id, f.file_id)}
+                      <AuthedFileLink
+                        inspectionId={detail.inspection.inspection_id}
+                        fileId={f.file_id}
+                        fileName={f.original_filename}
                         className="no-print inline-flex items-center gap-1.5 rounded-md border border-[#DCE3E8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#17232D] hover:border-[#087E8B] hover:text-[#087E8B]"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Download</span>
-                      </a>
+                      </AuthedFileLink>
                     </div>
                   ))}
                 </>

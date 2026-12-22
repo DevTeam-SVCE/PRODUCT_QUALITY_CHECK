@@ -183,3 +183,40 @@ def rect_edge_fit(ctx, rect):
                 std=std, rays=used, of=4 * k["samples_per_side"],
                 ok=bool(std <= max(k["max_scatter_px"], k["max_scatter_frac"] * short)
                         and used >= k["min_point_frac"] * 4 * k["samples_per_side"]))
+
+
+def rect_scale_scan(ctx, rect, scales=None):
+    """Size of a rectangular opening that may differ from the drawn size (a window cut too small or too large):
+    concentric copies of the expected rectangle (same centre and orientation) scaled by `scales`; each is scored
+    by the mean image gradient across its sides (corners skipped). Returns (best scale, peak contrast) where the
+    contrast is the best score over the median score of the scan (1 = no edge stands out), or None.
+    Settings: config analysis.rect_scan."""
+    k = C["analysis"]["rect_scan"]
+    scales = np.arange(k["scale_min"], k["scale_max"] + 1e-9, k["scale_step"]) if scales is None else scales
+    (cx, cy), (w, h), ang = rect
+    R = max(w, h) * k["scale_max"] * 0.75 + 4
+    x0, y0 = int(max(cx - R, 0)), int(max(cy - R, 0))
+    x1, y1 = int(min(cx + R, ctx.W)), int(min(cy + R, ctx.H))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return None
+    g = cv2.GaussianBlur(ctx.gray[y0:y1, x0:x1].astype(np.float32), (0, 0), k["blur_px"])
+    G = cv2.magnitude(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1))
+    t = np.linspace(k["end_margin"], 1 - k["end_margin"], k["samples_per_side"])
+    scores = []
+    for s in scales:
+        box = cv2.boxPoints(((cx, cy), (w * s, h * s), ang)).astype(np.float64)
+        pts = np.vstack([box[i] + t[:, None] * (box[(i + 1) % 4] - box[i]) for i in range(4)]) - [x0, y0]
+        ok = (pts[:, 0] >= 0) & (pts[:, 1] >= 0) & (pts[:, 0] < x1 - x0 - 1) & (pts[:, 1] < y1 - y0 - 1)
+        if ok.mean() < 0.9:
+            scores.append(0.0)
+            continue
+        v = cv2.remap(G, pts[ok, 0].astype(np.float32).reshape(-1, 1), pts[ok, 1].astype(np.float32).reshape(-1, 1),
+                      cv2.INTER_LINEAR).ravel()
+        # a real side is strong along its whole length: a low quantile, not the mean, so one bright crossing
+        # line (another edge cutting through) does not make a scale win
+        scores.append(float(np.percentile(v, k["side_percentile"])))
+    scores = np.array(scores)
+    if not len(scores) or scores.max() <= 0:
+        return None
+    i = int(scores.argmax())
+    return float(scales[i]), float(scores[i] / max(float(np.median(scores)), 1e-6))

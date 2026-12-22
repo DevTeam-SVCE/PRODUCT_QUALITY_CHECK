@@ -2,6 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useAppTranslation } from '../../i18n/LanguageContext';
+import { ApiError, describeApiError, login, register } from '../../api/pqcApi';
+
+/** The backend's answer, phrased for the login form. */
+export function describeAuthError(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.errorCode === 'INVALID_CREDENTIALS') return 'E-mail address or password is incorrect.';
+    if (err.errorCode === 'REGISTRATION_CLOSED') return 'Registration is closed: ask an administrator to create your account.';
+    if (err.errorCode === 'EMAIL_ALREADY_REGISTERED') return 'An account with this e-mail address already exists: sign in instead.';
+    if (err.errorCode === 'TOO_MANY_LOGIN_ATTEMPTS') return err.message;
+  }
+  return describeApiError(err);
+}
 
 type AuthMode = 'login' | 'signup' | 'forgot';
 
@@ -26,7 +38,9 @@ export const AuthPages: React.FC<{ initialMode: AuthMode }> = ({
     setSuccess(null);
   }, [initialMode]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccess(null);
@@ -58,14 +72,22 @@ export const AuthPages: React.FC<{ initialMode: AuthMode }> = ({
     }
 
     if (mode === 'forgot') {
+      // no e-mail service exists: say so instead of pretending a reset message was sent
       setSuccess(t.auth.resetSuccess);
       return;
     }
 
-    setSuccess(mode === 'login' ? t.auth.loginSuccess : t.auth.signupSuccess);
-    window.setTimeout(() => {
+    setBusy(true);
+    try {
+      if (mode === 'login') await login(email.trim(), password);
+      else await register(email.trim(), password, companyName.trim());
+      setSuccess(mode === 'login' ? t.auth.loginSuccess : t.auth.signupSuccess);
       navigate('/app');
-    }, 650);
+    } catch (err) {
+      setError(describeAuthError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const title =
@@ -236,6 +258,7 @@ export const AuthPages: React.FC<{ initialMode: AuthMode }> = ({
 
             <button
               type="submit"
+              disabled={busy}
               className="w-full rounded-md bg-[#087E8B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#066875] transition-colors"
             >
               {mode === 'login'

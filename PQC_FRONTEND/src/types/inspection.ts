@@ -24,7 +24,8 @@ export interface PartImageFile {
   fileName: string;
   fileSizeBytes: number;
   mimeType: 'image/jpeg' | 'image/png';
-  source: 'camera' | 'upload';
+  /** demo_sample: the synthetic flange drawn by the DEMO button, never a camera image. */
+  source: 'camera' | 'upload' | 'demo_sample';
   previewUrl: string;
   capturedAt: string;
   width?: number;

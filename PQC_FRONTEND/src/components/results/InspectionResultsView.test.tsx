@@ -125,8 +125,8 @@ test('pixel measurements are labelled px and never converted or labelled mm', ()
 test('drawing feature values carry mm units, tolerance and its source', () => {
   const html = render({ ...base, result_status: 'NEEDS_REVIEW',
     verdict: { verdict: 'NEEDS_REVIEW', rule_version: 'r1', reasons: [] } }, null, [hole]);
-  assert.match(html, /nominal x \/ y \/ Ø \(mm\)/);
-  assert.match(html, /measured x \/ y \/ Ø \(mm\)/);
+  assert.match(html, /nominal x \/ y \/ Ø or L×W \(mm\)/);
+  assert.match(html, /measured x \/ y \/ Ø or L×W \(mm\)/);
   assert.match(html, /148\.551 \/ -105\.057 \/ 29\.045/);
   assert.match(html, /0\.50 \/ 0\.50/);
   assert.match(html, /default_experimental/);
@@ -158,4 +158,53 @@ test('no frontend source defines or derives the old PERFECT / NOT CONFIRMED / MI
   walk(root);
   const offenders = files.filter((f) => /'PERFECT'|"PERFECT"|'NOT CONFIRMED'|OverallVerdict/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(offenders, []);
+});
+
+test('states the measurement basis: image estimate, its uncertainty, and that accuracy is not validated', () => {
+  const html = render(
+    {
+      ...base,
+      result_status: 'NEEDS_REVIEW',
+      scale: {
+        source: 'drawing_fit',
+        mm_per_px: 0.26,
+        independent: false,
+        validated: false,
+        issues: [],
+        measurement_basis: {
+          kind: 'image_estimate',
+          accuracy_validated: false,
+          statement: 'Image-based estimates, not physical measurements: the scale is fitted from the drawing itself.',
+          image_uncertainty_mm: { edge: 0.21, hole_position: 0.12 },
+          uncertainty_excludes: ['lens distortion'],
+        },
+      },
+    },
+    null,
+  );
+  assert.match(html, /data-testid="measurement-basis"/);
+  assert.match(html, /image-based estimate/);
+  assert.match(html, /not physical measurements/);
+  assert.match(html, /edge ±0\.21 mm/);
+  assert.match(html, /excludes lens distortion/);
+  assert.match(html, /Physical accuracy not validated/);
+});
+
+test('an opening shows its length × width and its size deviation', () => {
+  const opening: FeatureMeasurement = {
+    feature_id: 'W1',
+    kind: 'opening',
+    status: 'DEVIATES',
+    dimension_check: 'DEVIATES',
+    nominal: { x: 150.88, y: -105, length: 25.675, width: 25.65 },
+    measured: { x: 150.9, y: -105.2, length: 17.49, width: 15.56 },
+    size_dev_mm: -10.09,
+    tol_mm: 0.5,
+    pos_tol_mm: 0.5,
+    tolerance_source: 'default_experimental',
+  };
+  const html = render({ ...base, result_status: 'NEEDS_REVIEW' }, null, [opening]);
+  assert.match(html, /25\.675×25\.650/);
+  assert.match(html, /17\.490×15\.560/);
+  assert.match(html, /-10\.090/);
 });

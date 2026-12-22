@@ -17,6 +17,28 @@ def rot(axis, deg):
             "z": np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])}[axis]
 
 
+AA_INSET_PX = 0.5   # cv2.fillPoly / cv2.circle with LINE_AA cover the boundary pixels in full: a filled shape comes
+                    # out 1 px larger in each dimension than its geometry. Every filled shape is inset by this much.
+
+
+def _inset(pts_mm, d_mm):
+    """Polygon offset inward by d_mm (mitred; orientation-independent). Removes the anti-aliasing growth."""
+    p = np.asarray(pts_mm, np.float64)
+    if len(p) > 1 and np.allclose(p[0], p[-1]):
+        p = p[:-1]
+    area = 0.5 * np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1])
+    e = np.roll(p, -1, axis=0) - p
+    n = np.c_[e[:, 1], -e[:, 0]] / np.maximum(np.linalg.norm(e, axis=1), 1e-12)[:, None]
+    n = -n if area > 0 else n   # inward normal of each edge i -> i+1
+    out = []
+    for i in range(len(p)):
+        n0, n1 = n[i - 1], n[i]
+        b = n0 + n1
+        c = float(np.dot(b, n1))
+        out.append(p[i] + (b / c * d_mm if abs(c) > 0.2 else n1 * d_mm))
+    return np.array(out)
+
+
 def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_rot=0.0, seed=1,
                sheet_gray=232, bg_gray=150, part_gray=55, occluder=None, recess_gray=None):
     """Texture in mm coordinates (sheet corner 0 at the origin). part: drawing model (partvision.drawing.load).
@@ -44,32 +66,33 @@ def make_world(sheet_mm=(210.0, 297.0), part=None, part_at=(105.0, 148.5), part_
         def place(pts):
             return (np.asarray(pts, np.float64) - cen) @ R.T + c
 
-        cv2.fillPoly(img, [P(place(part["outline"]["pts"]))], float(part_gray), cv2.LINE_AA, 4)
+        ins = AA_INSET_PX / WORLD_PPM
+        cv2.fillPoly(img, [P(place(_inset(part["outline"]["pts"], ins)))], float(part_gray), cv2.LINE_AA, 4)
         for f in part["features"]:
             if f["kind"] != "opening":
                 continue
-            fill = float(sheet_gray)
+            fill = float(f.get("gray", sheet_gray))  # gray: what is seen through it (a shaded backdrop)
             if recess_gray is not None:
                 from partvision.drawing_check.common import _encloses
                 if _encloses(f, part):
                     fill = float(recess_gray)
             if "pts" in f and f["pts"] is not None and len(f["pts"]) >= 3:
-                cv2.fillPoly(img, [P(place(f["pts"]))], fill, cv2.LINE_AA, 4)
+                cv2.fillPoly(img, [P(place(_inset(f["pts"], ins)))], fill, cv2.LINE_AA, 4)
             else:
                 ctr = place([[f["cx"], f["cy"]]])[0]
-                cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
+                cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round((f["d"] / 2 * WORLD_PPM - AA_INSET_PX) * 16)),
                            fill, -1, cv2.LINE_AA, 4)
         for f in part["features"]:
             if f["kind"] != "ring":
                 continue
             ctr = place([[f["cx"], f["cy"]]])[0]
-            cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
+            cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round((f["d"] / 2 * WORLD_PPM - AA_INSET_PX) * 16)),
                        float(f.get("gray", part_gray)), -1, cv2.LINE_AA, 4)  # gray: a counterbore floor
         for f in part["features"]:
             if f["kind"] != "hole":
                 continue
             ctr = place([[f["cx"], f["cy"]]])[0]
-            cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round(f["d"] / 2 * WORLD_PPM * 16)),
+            cv2.circle(img, tuple(int(v) for v in P([ctr])[0, 0]), int(round((f["d"] / 2 * WORLD_PPM - AA_INSET_PX) * 16)),
                        float(sheet_gray), -1, cv2.LINE_AA, 4)
     if occluder is not None:
         cv2.fillPoly(img, [P(occluder)], 90.0, cv2.LINE_AA, 4)

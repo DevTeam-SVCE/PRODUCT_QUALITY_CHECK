@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     # Lens calibration (calibrate_camera.py JSON) used by live capture sessions when none was made through the API
     # (POST /api/v1/capture/lens-calibration). Unset = no lens correction, assumed field of view.
     camera_intrinsics_path: Path | None = None
+    # Authentication (partvision_backend/auth.py). auth_required=False keeps every API route open (as before);
+    # True requires "Authorization: Bearer <token>" from POST /api/v1/auth/login on all inspection, history,
+    # capture and library routes. Health checks and /api/v1/auth/* stay open.
+    auth_required: bool = False
+    # Self-registration: the FIRST account can always be created (bootstrap); further accounts only when True.
+    auth_allow_registration: bool = False
+    auth_session_hours: int = Field(default=12, ge=1, le=24 * 30)
+    auth_max_failed_logins: int = Field(default=5, ge=1, le=100)   # per account, within the window below
+    auth_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
     # Parts library: predefined DXF/JSON drawings (+ optional NAME.part.json sidecars with approved tolerances).
     # When an inspection is submitted without a drawing (profile auto), the photo is matched against these and the
     # identified drawing is used. Read-only; may live inside the repository. Unset/missing folder = no library.

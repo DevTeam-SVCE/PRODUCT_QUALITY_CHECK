@@ -14,23 +14,20 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useAppTranslation } from '../../i18n/LanguageContext';
-import {
-  ApiError,
-  closeCaptureSession,
-  describeApiError,
-  downloadCaptureFile,
-  openCaptureSession,
-  postCaptureFrame,
-  requestManualCapture,
-  type CaptureFrameResponse,
-  type CaptureResult,
-} from '../../api/pqcApi';
+import { describeApiError, downloadCaptureFile, type CaptureResult } from '../../api/pqcApi';
+import { useReferenceFrameCapture } from './useReferenceFrameCapture';
+import { drawFrameOverlay } from './frameOverlay';
 import type {
   CameraPermissionState,
   PartImageFile,
 } from '../../types/inspection';
 import { formatBytes, validatePartImageFile } from '../../utils/inspectionValidation';
-import { FLANGE_GEOMETRY_SPEC, holePolarToXY } from '../3d/flangeGeometrySpec';
+import {
+  classifyCameraError,
+  isCameraApiAvailable,
+  openCameraStream,
+  renderSampleFlangePhotoBlob,
+} from '../../utils/cameraAccess';
 
 interface PartCapturePanelProps {
   variant: 'quick' | 'stage2';
@@ -62,11 +59,6 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
 
   const [captureMethod, setCaptureMethod] = useState<'camera' | 'upload'>('camera');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(true);
-  // Live status from the backend capture session (POST /api/v1/capture/sessions/{id}/frames)
-  const [frameStatus, setFrameStatus] = useState<CaptureFrameResponse | null>(null);
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const [manualPending, setManualPending] = useState(false);
-  const [lensCalibrated, setLensCalibrated] = useState<boolean | null>(null);
   const [cameraState, setCameraState] = useState<CameraPermissionState>('idle');
   const [cameraStreamReady, setCameraStreamReady] = useState(false);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
@@ -77,10 +69,6 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
-  const sessionRef = useRef<string | null>(null);
-  const autoRef = useRef(autoCaptureEnabled);
-  const manualPendingRef = useRef(false);
-  autoRef.current = autoCaptureEnabled;
   // Keep the live capture loop independent of parent re-renders (a new callback must not restart the session).
   const onPartImageChangeRef = useRef(onPartImageChange);
   onPartImageChangeRef.current = onPartImageChange;
@@ -191,140 +179,19 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
     [stopCameraStream],
   );
 
-  // Live reference-frame capture: post camera frames one after another to a backend capture session.
-  // The backend checks every frame (A4 frame visible, aligned, close enough, lit, steady, sharp) and
-  // captures only when all checks pass, exactly like the standalone camera app.
-  useEffect(() => {
-    if (captureMethod !== 'camera' || cameraState !== 'active' || !cameraStreamReady || partImage) {
-      return;
-    }
-    let cancelled = false;
-    let sessionId: string | null = null;
-    const controller = new AbortController();
-    const grab = document.createElement('canvas');
-    const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
-
-    const run = async () => {
-      while (!cancelled) {
-        try {
-          if (!sessionId) {
-            const opened = await openCaptureSession({ part_height_mm: partHeightMm }, controller.signal);
-            sessionId = opened.session_id;
-            sessionRef.current = sessionId;
-            setLensCalibrated(opened.lens_calibrated);
-          }
-          const video = videoRef.current;
-          if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
-            await sleep(100);
-            continue;
-          }
-          grab.width = video.videoWidth;
-          grab.height = video.videoHeight;
-          const ctx = grab.getContext('2d');
-          if (!ctx) throw new Error('Canvas is not available in this browser.');
-          ctx.drawImage(video, 0, 0, grab.width, grab.height);
-          const blob = await new Promise<Blob | null>((r) => grab.toBlob(r, 'image/jpeg', 0.9));
-          if (cancelled) break;
-          if (!blob) continue;
-          const st = await postCaptureFrame(sessionId, blob, controller.signal);
-          if (cancelled) break;
-          setFrameStatus(st);
-          setLinkError(null);
-          if (st.captured && (autoRef.current || manualPendingRef.current)) {
-            manualPendingRef.current = false;
-            setManualPending(false);
-            await acceptCapture(st.captured, controller.signal);
-            break;
-          }
-        } catch (err) {
-          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) break;
-          if (err instanceof ApiError && err.errorCode === 'CAPTURE_SESSION_NOT_FOUND') {
-            sessionId = null; // expired: open a new one
-            continue;
-          }
-          setLinkError(describeApiError(err));
-          await sleep(800);
-        }
-      }
-    };
-    void run();
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      if (sessionId) closeCaptureSession(sessionId).catch(() => undefined);
-      sessionRef.current = null;
-      manualPendingRef.current = false;
-      setManualPending(false);
-      setFrameStatus(null);
-      setLinkError(null);
-    };
-  }, [captureMethod, cameraState, cameraStreamReady, partImage, acceptCapture, partHeightMm]);
-
-  /** Capture button: use the verified capture, or ask the backend for a manual capture (needs the 4 corners). */
-  const handleCaptureClick = useCallback(async () => {
-    const st = frameStatus;
-    if (st?.state === 'captured' && st.last_capture) {
-      try {
-        await acceptCapture(st.last_capture);
-      } catch (err) {
-        setImageError(describeApiError(err));
-      }
-      return;
-    }
-    const sid = sessionRef.current;
-    if (!sid) return;
-    try {
-      manualPendingRef.current = true;
-      setManualPending(true);
-      await requestManualCapture(sid);
-    } catch (err) {
-      manualPendingRef.current = false;
-      setManualPending(false);
-      setImageError(describeApiError(err));
-    }
-  }, [frameStatus, acceptCapture]);
+  const { frameStatus, linkError, manualPending, lensCalibrated, captureNow: handleCaptureClick } =
+    useReferenceFrameCapture({
+      enabled: captureMethod === 'camera' && cameraState === 'active' && cameraStreamReady && !partImage,
+      videoRef,
+      partHeightMm,
+      autoCapture: autoCaptureEnabled,
+      onCapture: acceptCapture,
+      onError: setImageError,
+    });
 
   // Draw the detected reference frame over the live video (object-fit: contain mapping).
   useEffect(() => {
-    const canvas = overlayRef.current;
-    if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    const W = Math.round(canvas.clientWidth * dpr);
-    const H = Math.round(canvas.clientHeight * dpr);
-    if (canvas.width !== W || canvas.height !== H) {
-      canvas.width = W;
-      canvas.height = H;
-    }
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, W, H);
-    const st = frameStatus;
-    if (!st?.quad || !st.frame_wh) return;
-    const [fw, fh] = st.frame_wh;
-    const k = Math.min(W / fw, H / fh);
-    const ox = (W - fw * k) / 2;
-    const oy = (H - fh * k) / 2;
-    const P = st.quad.map(([x, y]) => [ox + x * k, oy + y * k] as const);
-    const good = ['ready', 'capturing', 'captured'].includes(st.state);
-    const warn = ['adjust', 'partial', 'steady'].includes(st.state);
-    const color = good ? '#16A36A' : warn ? '#F0A83A' : '#EEEEEE';
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath();
-    ctx.rect(0, 0, W, H);
-    ctx.moveTo(P[0][0], P[0][1]);
-    P.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
-    ctx.closePath();
-    ctx.fill('evenodd');
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.5 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(P[0][0], P[0][1]);
-    P.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
+    if (overlayRef.current) drawFrameOverlay(overlayRef.current, frameStatus);
   }, [frameStatus]);
 
   const startCamera = async () => {
@@ -335,11 +202,7 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
       setCameraState('insecure_context');
       return;
     }
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
+    if (!isCameraApiAvailable()) {
       setCameraState('unavailable');
       return;
     }
@@ -365,171 +228,34 @@ export const PartCapturePanel: React.FC<PartCapturePanelProps> = ({
     };
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'environment' },
-          // Same resolution the standalone camera app requests: the A4 frame needs >= 2 px/mm.
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-        audio: false,
-      });
-      attachStream(stream);
+      attachStream(await openCameraStream());
     } catch (err: unknown) {
-      const errName = err instanceof DOMException ? err.name : '';
-      // Fallback for desktop webcams / constrained drivers that reject ideal constraints
-      if (
-        errName === 'OverconstrainedError' ||
-        errName === 'ConstraintNotSatisfiedError' ||
-        errName === 'TypeError'
-      ) {
-        try {
-          const fallbackStream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
-          attachStream(fallbackStream);
-          return;
-        } catch (fallbackErr: unknown) {
-          err = fallbackErr;
-        }
-      }
-
       stopCameraStream();
-      const finalName = err instanceof DOMException ? err.name : '';
-      if (
-        finalName === 'NotAllowedError' ||
-        finalName === 'PermissionDeniedError'
-      ) {
-        setCameraState('denied');
-      } else if (finalName === 'SecurityError') {
-        setCameraState('insecure_context');
-      } else if (
-        finalName === 'NotReadableError' ||
-        finalName === 'TrackStartError'
-      ) {
-        setCameraState('busy');
-      } else if (
-        finalName === 'NotFoundError' ||
-        finalName === 'DevicesNotFoundError' ||
-        finalName === 'OverconstrainedError'
-      ) {
-        setCameraState('unavailable');
-      } else {
-        setCameraState('error');
-      }
+      setCameraState(classifyCameraError(err, { isSecureContext: true, hasMediaDevices: true }));
     }
   };
 
-  const handleCaptureSamplePhoto = () => {
+  /** DEMO: a synthetic flange drawing (no camera, no real part), labelled as such (source demo_sample). */
+  const handleCaptureSamplePhoto = async () => {
     setImageError(null);
     stopCameraStream();
     setCameraState('idle');
-
-    const size = 900;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.fillStyle = '#1C2833';
-    ctx.fillRect(0, 0, size, size);
-
-    const cx = size / 2;
-    const cy = size / 2;
-    const scale = 175;
-    const {
-      outerRadius,
-      rimInnerRadius,
-      channelInnerRadius,
-      centralBoreRadius,
-      notchStartDeg,
-      notchEndDeg,
-      peripheralHoles,
-      internalPocketHoles,
-    } = FLANGE_GEOMETRY_SPEC;
-
-    const grad = ctx.createRadialGradient(
-      cx - 40,
-      cy - 40,
-      40,
-      cx,
-      cy,
-      outerRadius * scale,
-    );
-    grad.addColorStop(0, '#D4DCE3');
-    grad.addColorStop(0.55, '#B4BFC9');
-    grad.addColorStop(1, '#8D9BA8');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerRadius * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.fillStyle = '#1C2833';
-    ctx.beginPath();
-    const startRad = ((notchStartDeg - 90) * Math.PI) / 180;
-    const endRad = ((notchEndDeg - 90) * Math.PI) / 180;
-    ctx.arc(cx, cy, outerRadius * scale + 3, startRad, endRad, false);
-    ctx.arc(cx, cy, rimInnerRadius * scale, endRad, startRad, true);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    ctx.fillStyle = '#738290';
-    ctx.beginPath();
-    ctx.arc(cx, cy, rimInnerRadius * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#C8D2DC';
-    ctx.beginPath();
-    ctx.arc(cx, cy, channelInnerRadius * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#1C2833';
-    ctx.beginPath();
-    ctx.arc(cx, cy, centralBoreRadius * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (const h of [...peripheralHoles, ...internalPocketHoles]) {
-      const pt = holePolarToXY(h.angleDeg, outerRadius * h.radiusRatio);
-      ctx.fillStyle = '#1C2833';
-      ctx.beginPath();
-      ctx.arc(
-        cx + pt.x * scale,
-        cy - pt.y * scale,
-        h.holeRadius * scale,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const previewUrl = URL.createObjectURL(blob);
-        onPartImageChange({
-          id: `img-${Date.now()}`,
-          fileName: 'sample_flange_capture.jpg',
-          fileSizeBytes: blob.size,
-          mimeType: 'image/jpeg',
-          source: 'camera',
-          previewUrl,
-          capturedAt: new Date().toISOString(),
-          width: size,
-          height: size,
-          rawFile: new File([blob], 'sample_flange_capture.jpg', { type: 'image/jpeg' }),
-        });
-        setImageZoom(1);
-      },
-      'image/jpeg',
-      0.92,
-    );
+    const sample = await renderSampleFlangePhotoBlob();
+    if (!sample) return;
+    const name = 'demo_sample_flange_synthetic.jpg';
+    onPartImageChange({
+      id: `img-${Date.now()}`,
+      fileName: name,
+      fileSizeBytes: sample.blob.size,
+      mimeType: 'image/jpeg',
+      source: 'demo_sample',
+      previewUrl: URL.createObjectURL(sample.blob),
+      capturedAt: new Date().toISOString(),
+      width: sample.width,
+      height: sample.height,
+      rawFile: new File([sample.blob], name, { type: 'image/jpeg' }),
+    });
+    setImageZoom(1);
   };
 
   const handleImageFileSelected = (file: File | undefined) => {

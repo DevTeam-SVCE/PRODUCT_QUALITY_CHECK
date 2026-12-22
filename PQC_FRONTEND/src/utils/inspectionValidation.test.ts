@@ -67,3 +67,13 @@ test('flangeGeometrySpec matches reference geometry counts and non-overlapping c
   const top = holePolarToXY(0, 1.0);
   assert.ok(Math.abs(top.x) < 1e-6 && Math.abs(top.y - 1.0) < 1e-6);
 });
+
+test('drawingFileError: accepts DXF / JSON, explains everything else', async () => {
+  const { drawingFileError, MAX_DRAWING_FILE_BYTES } = await import('./inspectionValidation');
+  assert.equal(drawingFileError({ name: 'box_rear.dxf', size: 1000 }), null);
+  assert.equal(drawingFileError({ name: 'spec.JSON', size: 10 }), null);
+  assert.match(drawingFileError({ name: 'empty.dxf', size: 0 }) ?? '', /empty/);
+  assert.match(drawingFileError({ name: 'part.step', size: 10 }) ?? '', /STEP model is not a drawing/);
+  assert.match(drawingFileError({ name: 'drawing.pdf', size: 10 }) ?? '', /DXF file \(\.dxf\) or a JSON/);
+  assert.match(drawingFileError({ name: 'big.dxf', size: MAX_DRAWING_FILE_BYTES + 1 }) ?? '', /larger than/);
+});

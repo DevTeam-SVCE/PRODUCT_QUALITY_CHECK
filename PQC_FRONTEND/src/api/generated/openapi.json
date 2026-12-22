@@ -79,6 +79,30 @@
         "title": "AddedView",
         "type": "object"
       },
+      "AuthConfig": {
+        "properties": {
+          "auth_required": {
+            "title": "Auth Required",
+            "type": "boolean"
+          },
+          "has_users": {
+            "title": "Has Users",
+            "type": "boolean"
+          },
+          "registration_open": {
+            "description": "True when POST /auth/register would accept a new account now.",
+            "title": "Registration Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "auth_required",
+          "registration_open",
+          "has_users"
+        ],
+        "title": "AuthConfig",
+        "type": "object"
+      },
       "Body_add_part_api_v1_library_parts_post": {
         "properties": {
           "name": {
@@ -226,6 +250,29 @@
         "title": "CaptureSessionOptions",
         "type": "object"
       },
+      "Credentials": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "Credentials",
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "error_code": {
@@ -301,6 +348,18 @@
       },
       "FeatureMeasured": {
         "properties": {
+          "length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Length"
+          },
           "size": {
             "anyOf": [
               {
@@ -312,6 +371,18 @@
             ],
             "default": null,
             "title": "Size"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Width"
           },
           "x": {
             "anyOf": [
@@ -380,6 +451,19 @@
             "default": null,
             "title": "Dimension Check"
           },
+          "edge_dev_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Inner contours: percentile of |edge offset|.",
+            "title": "Edge Dev Mm"
+          },
           "edge_found": {
             "anyOf": [
               {
@@ -426,6 +510,18 @@
             "default": null,
             "title": "Kind"
           },
+          "length_dev_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Length Dev Mm"
+          },
           "max_excess_mm": {
             "anyOf": [
               {
@@ -460,6 +556,18 @@
               }
             ],
             "default": null
+          },
+          "median_offset_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Median Offset Mm"
           },
           "nominal": {
             "anyOf": [
@@ -568,6 +676,32 @@
             "default": null,
             "title": "Shape"
           },
+          "size_dev_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Openings: the larger signed length/width deviation.",
+            "title": "Size Dev Mm"
+          },
+          "size_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Opening at its drawn place, cut to another size.",
+            "title": "Size Only"
+          },
           "size_tolerance_source": {
             "anyOf": [
               {
@@ -609,6 +743,30 @@
             ],
             "default": null,
             "title": "Tolerance Source"
+          },
+          "uncertainty_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Uncertainty Mm"
+          },
+          "width_dev_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Width Dev Mm"
           }
         },
         "required": [
@@ -631,6 +789,30 @@
             ],
             "default": null,
             "title": "D"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Length"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Width"
           },
           "x": {
             "anyOf": [
@@ -1538,6 +1720,57 @@
         "title": "LibraryListResponse",
         "type": "object"
       },
+      "MeasurementBasis": {
+        "description": "What the millimetre values are: calibrated_measurement, image_estimate or pixels_only. accuracy_validated is\nFalse until measurements are compared with independently measured parts.",
+        "properties": {
+          "accuracy_validated": {
+            "default": false,
+            "title": "Accuracy Validated",
+            "type": "boolean"
+          },
+          "image_uncertainty_mm": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Image Uncertainty Mm"
+          },
+          "kind": {
+            "enum": [
+              "calibrated_measurement",
+              "image_estimate",
+              "pixels_only"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "uncertainty_excludes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uncertainty Excludes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "statement"
+        ],
+        "title": "MeasurementBasis",
+        "type": "object"
+      },
       "MeasurementUnits": {
         "properties": {
           "deviations": {
@@ -1676,6 +1909,41 @@
         "title": "QCVerdict",
         "type": "object"
       },
+      "Registration": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "Registration",
+        "type": "object"
+      },
       "ScaleInfo": {
         "description": "Where the inspection's mm scale came from. Only a verified, validated capture_calibration supports PASS.",
         "properties": {
@@ -1727,6 +1995,17 @@
             },
             "title": "Issues",
             "type": "array"
+          },
+          "measurement_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeasurementBasis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "mm_per_px": {
             "anyOf": [
@@ -1801,6 +2080,33 @@
         "title": "ScaleUnits",
         "type": "object"
       },
+      "SessionResponse": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserInfo"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_at",
+          "user"
+        ],
+        "title": "SessionResponse",
+        "type": "object"
+      },
       "SkippedView": {
         "properties": {
           "face": {
@@ -1822,6 +2128,35 @@
           "reason"
         ],
         "title": "SkippedView",
+        "type": "object"
+      },
+      "UserInfo": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "title": "UserInfo",
         "type": "object"
       },
       "ValidationError": {
@@ -1873,6 +2208,204 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/config": {
+      "get": {
+        "operationId": "auth_config_api_v1_auth_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Whether login is required and registration open",
+        "tags": [
+          "authentication"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Log in",
+        "tags": [
+          "authentication"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Revoke the current session",
+        "tags": [
+          "authentication"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "summary": "Current user",
+        "tags": [
+          "authentication"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create an account (the first account always; others only when registration is enabled)",
+        "tags": [
+          "authentication"
+        ],
+        "x-implementation-status": "implemented",
+        "x-runtime-route-registered": true
+      }
+    },
     "/api/v1/capture/lens-calibration": {
       "get": {
         "operationId": "get_lens_calibration_api_v1_capture_lens_calibration_get",

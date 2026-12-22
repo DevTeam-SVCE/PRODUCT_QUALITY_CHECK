@@ -402,10 +402,14 @@ def find_alignment(ctx, model, fixed_scale, g5, sign):
     def cand_score(ag, ef, iou):
         return w_h * ag + kc["edge_weight"] * ef + (kc["iou_weight"] + kc["iou_weight_few"] * (1 - w_h)) * iou
 
+    hole_xy = np.array([[f["cx"], f["cy"]] for f in holes]).reshape(-1, 2)
     for sim0, reg0 in starts:
+        if isinstance(sim0, Proj) and fixed_scale and len(hole_xy) >= 2:
+            # a fixed (capture) scale means a rectified, top-down image: no homography. Keep the start as the
+            # fixed-scale similarity closest to it instead of dropping it -- the hole-pair starts are often the
+            # only ones with the right orientation (the outline search alone can settle on a mirrored fit).
+            sim0 = fit_similarity(hole_xy, sim0(hole_xy), sim0.mirror, fixed_scale=fixed_scale)
         if isinstance(sim0, Proj):
-            if fixed_scale:
-                continue
             res0 = {f["id"]: check_hole(ctx, f, sim0, g5) for f in holes}
             T, res_p, ag = perspective_refine(ctx, model, sim0, res0, holes, g5)
             q0 = T(dpts)

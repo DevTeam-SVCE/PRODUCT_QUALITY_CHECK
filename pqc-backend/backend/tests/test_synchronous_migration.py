@@ -19,7 +19,8 @@ class TestSynchronousMigration(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         scripts = ScriptDirectory.from_config(config)
         self.assertEqual(MIGRATION.down_revision, "0002_inspection_job_leases")
-        self.assertEqual(scripts.get_current_head(), "0004_qc_verdict_scale")
+        self.assertEqual(scripts.get_current_head(), "0005_user_authentication")
+        self.assertEqual(scripts.get_revision("0005_user_authentication").down_revision, "0004_qc_verdict_scale")
         self.assertEqual(scripts.get_revision("0004_qc_verdict_scale").down_revision, "0003_synchronous_inspections")
         self.assertEqual(
             scripts.get_revision("0002_inspection_job_leases").down_revision,

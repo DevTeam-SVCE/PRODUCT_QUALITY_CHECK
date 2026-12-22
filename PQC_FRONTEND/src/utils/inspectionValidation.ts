@@ -115,3 +115,19 @@ export function formatBytes(bytes: number): string {
   }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+/** Operator message for a drawing file the frontend can already tell the backend would reject, else null. */
+export function drawingFileError(file: { name: string; size: number }): string | null {
+  const v = validateDrawingFile(file);
+  if (v.valid) return null;
+  switch (v.reasonCode) {
+    case 'EMPTY_FILE':
+      return `${file.name} is empty.`;
+    case 'STEP_NOT_SUPPORTED':
+      return `${file.name}: a STEP model is not a drawing. Register a new module with its STEP file in the panel above, or choose a DXF / JSON drawing.`;
+    case 'FILE_TOO_LARGE':
+      return `${file.name} is larger than ${formatBytes(MAX_DRAWING_FILE_BYTES)}.`;
+    default:
+      return `${file.name}: choose a DXF file (.dxf) or a JSON drawing spec (.json).`;
+  }
+}

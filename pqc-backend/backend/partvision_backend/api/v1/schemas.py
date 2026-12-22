@@ -4,7 +4,7 @@ import re
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_serializer
 
 
 InspectionStatus = Literal["PROCESSING", "COMPLETED", "FAILED"]
@@ -39,6 +39,17 @@ class ScaleUnits(BaseModel):
     image_dims_mm_available: bool = False
 
 
+class MeasurementBasis(BaseModel):
+    """What the millimetre values are: calibrated_measurement, image_estimate or pixels_only. accuracy_validated is
+    False until measurements are compared with independently measured parts."""
+
+    kind: Literal["calibrated_measurement", "image_estimate", "pixels_only"]
+    accuracy_validated: bool = False
+    statement: str
+    image_uncertainty_mm: dict[str, float] | None = None
+    uncertainty_excludes: list[str] = Field(default_factory=list)
+
+
 class ScaleInfo(BaseModel):
     """Where the inspection's mm scale came from. Only a verified, validated capture_calibration supports PASS."""
 
@@ -51,6 +62,7 @@ class ScaleInfo(BaseModel):
     engine_scale_from: str | None = None
     drawing_alignment_px_per_mm: float | None = None
     units: ScaleUnits | None = None
+    measurement_basis: MeasurementBasis | None = None
 
 
 class InspectionOptions(BaseModel):
@@ -196,16 +208,33 @@ class InspectionFilesResponse(BaseModel):
     files: list[InspectionFileMetadata]
 
 
-class FeatureNominal(BaseModel):
+class _OpeningSizeOptional(BaseModel):
+    """length / width exist only for openings: left out (not null) for every other feature, so hole values are
+    returned exactly as the engine reported them."""
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_size(self, handler):
+        data = handler(self)
+        for key in ("length", "width"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
+
+
+class FeatureNominal(_OpeningSizeOptional):
     x: float | None = None
     y: float | None = None
     d: float | None = None
+    length: float | None = None  # openings (mm)
+    width: float | None = None
 
 
-class FeatureMeasured(BaseModel):
+class FeatureMeasured(_OpeningSizeOptional):
     x: float | None = None
     y: float | None = None
     size: float | None = None
+    length: float | None = None  # openings (mm)
+    width: float | None = None
 
 
 class FeatureMeasurement(BaseModel):
@@ -224,6 +253,13 @@ class FeatureMeasurement(BaseModel):
     measured: FeatureMeasured | None = None
     position_dev_mm: float | None = None
     diameter_dev_mm: float | None = None
+    size_dev_mm: float | None = Field(default=None, description="Openings: the larger signed length/width deviation.")
+    length_dev_mm: float | None = None
+    width_dev_mm: float | None = None
+    size_only: bool | None = Field(default=None, description="Opening at its drawn place, cut to another size.")
+    edge_dev_mm: float | None = Field(default=None, description="Inner contours: percentile of |edge offset|.")
+    median_offset_mm: float | None = None
+    uncertainty_mm: float | None = None
     rms_mm: float | None = None
     max_excess_mm: float | None = None
     max_shortfall_mm: float | None = None

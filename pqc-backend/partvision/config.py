@@ -276,6 +276,15 @@ DEFAULTS = {
             "min_solidity": 0.75,
             "same_hole_diameters": 0.5,
         },
+        "rect_scan": {  # size of a rectangular opening that may not be the drawn size (holefit.rect_scale_scan)
+            "scale_min": 0.45, "scale_max": 1.25, "scale_step": 0.01,  # concentric copies of the drawn rectangle
+            "samples_per_side": 30, "end_margin": 0.2,                  # corners skipped (rounded / chamfered)
+            "blur_px": 1.5,
+            "side_percentile": 30,          # a side counts by a low quantile of its gradient: strong along its length
+            "min_contrast": 1.6,            # the best size must stand out this much over the scan's median
+            "use_beyond": 0.08,
+            "weak_max_scatter_px": 3.0,     # at a re-seeded size, a fit up to this scatter is kept and flagged weak             # re-seed the 4-edge fit there when it is this far (x) from the drawn size
+        },
         "rect_fit": {  # precise rectangle from its four edges (holefit.rect_edge_fit); sizes x its shorter side
             "edge_rule": "strongest",           # which edge on each profile: strongest, innermost, outermost
             "samples_per_side": 40,
@@ -446,6 +455,7 @@ DEFAULTS = {
             "datum_min_iou": 0.7,           # an opening found this clearly is used as an alignment datum
             "ok_min_iou": 0.8,              # below this overlap the opening deviates
             "detected_min_iou": 0.5,
+            "size_only_max_offset": 0.25,   # a 4-edge fit centred within this x the shorter side: a size deviation
         },
         "edges": {  # strongest edge along the normals of an expected contour
             "profile_step_px": 0.5,
