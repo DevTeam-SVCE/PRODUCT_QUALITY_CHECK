@@ -33,12 +33,22 @@ class DrawingSelection:
 
 
 async def select_drawing(*, library_dirs, profile: str, image_path: Path, drawing_upload, identification_timeout: float,
-                         store_library_drawing: Callable[[Path], Awaitable[Any]]) -> DrawingSelection:
+                         store_library_drawing: Callable[[Path], Awaitable[Any]],
+                         chosen_drawing: Path | None = None) -> DrawingSelection:
     """Decide the drawing of one inspection. store_library_drawing(path) stores a library drawing as the
-    inspection's SOURCE_DRAWING and returns the stored upload."""
+    inspection's SOURCE_DRAWING and returns the stored upload. chosen_drawing: a library drawing the user selected
+    (options.library_drawing, already resolved in the library): used as is, no automatic identification."""
     library = await asyncio.to_thread(drawing_library.list_drawings, library_dirs)
     selection = DrawingSelection(drawing_upload, drawing_upload.path if drawing_upload else None, None)
-    if drawing_upload is None and profile == "auto" and library:
+    if chosen_drawing is not None:
+        stored = await store_library_drawing(chosen_drawing)
+        selection.stored.append(stored)
+        selection.drawing_upload = stored
+        selection.engine_drawing_path = chosen_drawing
+        selection.identification = {"attempted": False, "method": "user_selected", "status": "selected",
+                                    "library_size": len(library), "name": chosen_drawing.name,
+                                    "product_model": drawing_library.product_model(chosen_drawing.name)}
+    elif drawing_upload is None and profile == "auto" and library:
         ident = await drawing_library.identify_drawing(image_path, library, timeout_seconds=identification_timeout)
         selection.identification = ident
         if ident["drawing"] is not None:

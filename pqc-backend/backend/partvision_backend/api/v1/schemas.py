@@ -13,6 +13,70 @@ ResultStatus = Literal["PASS", "REJECT", "NEEDS_REVIEW", "DETECTION_ONLY"]
 ScaleSource = Literal["capture_calibration", "manual_entry", "drawing_fit", "none"]
 
 
+class PositionCounts(BaseModel):
+    """Feature counts of one kind (or all kinds). Percentages are null when a feature could not be checked."""
+
+    expected: int
+    detected: int
+    missing: int
+    not_checked: int
+    correct: int
+    misplaced: int
+    uncertain: int
+    wrong_size: int
+    extra: int = 0
+    detection_pct: float | None = None
+    position_pct: float | None = None
+
+
+class PositionDefect(BaseModel):
+    feature_id: str
+    kind: str
+    problem: Literal["missing", "misplaced", "wrong_size", "extra", "pattern"]
+    detail: str
+    deviation_mm: float | None = None
+
+
+class PositionNote(BaseModel):
+    feature_id: str
+    kind: str
+    reason: str
+
+
+class PositionExtra(BaseModel):
+    feature_id: str
+    kind: str
+    size_mm: float | None = None
+    at_mm: list[float | None] = Field(default_factory=list)
+
+
+class PositionPatternCheck(BaseModel):
+    check: str
+    status: str | None = None
+    note: str = ""
+
+
+class PositionCheck(BaseModel):
+    """Feature presence and positional verification (partvision/positional.py), computed by the backend:
+    PERFECT (all found, all verified in position, nothing extra, pattern checks agree, trusted comparison),
+    MISMATCH (a missing, misplaced, grossly wrong-size or extra feature, or an off pattern, on a trusted comparison)
+    or INCONCLUSIVE (the photo cannot decide). It does not replace the QC verdict."""
+
+    rule_version: str
+    result: Literal["PERFECT", "MISMATCH", "INCONCLUSIVE"]
+    trusted_comparison: bool
+    by_kind: dict[str, PositionCounts]
+    totals: PositionCounts
+    defects: list[PositionDefect] = Field(default_factory=list)
+    uncertain: list[PositionNote] = Field(default_factory=list)
+    not_checked: list[PositionNote] = Field(default_factory=list)
+    extras: list[PositionExtra] = Field(default_factory=list)
+    pattern_checks: list[PositionPatternCheck] = Field(default_factory=list)
+    summary: str | None = None
+    reasons: list[str] = Field(default_factory=list)
+    basis: str | None = None
+
+
 class QCVerdict(BaseModel):
     """Why the inspection got its result_status."""
 
@@ -31,6 +95,9 @@ class QCVerdict(BaseModel):
     identification: dict[str, Any] | None = Field(
         default=None, description="Drawing identification used for this verdict: status identified / ambiguous / "
                                   "not_identified, scores and the product model.")
+    position_check: PositionCheck | None = Field(
+        default=None, description="Feature presence and positional verification. Null for photo-only inspections "
+                                  "and for inspections stored before it existed (2026-12-23).")
 
 
 class ScaleUnits(BaseModel):
@@ -85,6 +152,11 @@ class InspectionOptions(BaseModel):
     ignore_calib: bool = False
     calib_fixed_scale: bool = False
     mirror: Literal["auto", "no", "yes"] = "auto"
+    library_drawing: str | None = Field(
+        default=None, min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.\- ]*\.(dxf|json)$",
+        description="File name of a parts-library drawing (GET /api/v1/library/parts) to compare the photo with "
+                    "instead of identifying the part automatically: the user's choice of product / face, e.g. to "
+                    "settle an ambiguous identification. Not with an uploaded drawing or profile 'inspect'.")
 
     @field_validator("known_mm")
     @classmethod

@@ -27,6 +27,9 @@ The engine's feature statuses are evidence, never a verdict on their own: DETECT
 verified) never counts towards PASS. Inspections stored before this rule existed keep result_status NULL
 ("not evaluated"); nothing is back-filled.
 
+Positional summary (verdict "position_check", partvision/positional.py): feature presence and position only,
+PERFECT / MISMATCH / INCONCLUSIVE, on the same trust rule. It does not change the QC verdict above.
+
 Required features: every feature of the drawing the photo was compared with. No per-part list of optional features
 is configured (a parts-library sidecar can approve tolerances, but cannot yet mark features optional).
 """
@@ -48,7 +51,7 @@ DETECTION_ONLY = "DETECTION_ONLY"
 VERDICTS = (PASS, REJECT, NEEDS_REVIEW, DETECTION_ONLY)
 # verdict fields returned by the API (the per-feature list is on the measurement rows)
 PUBLIC_VERDICT_KEYS = ("verdict", "rule_version", "reasons", "feature_counts", "alignment", "required_features",
-                       "comparison_doubts", "tolerances", "identification")
+                       "comparison_doubts", "tolerances", "identification", "position_check")
 FAILED = "FAILED"  # CLI only: the run failed; never stored as a result_status (the Inspection status says FAILED)
 NOT_EVALUATED = "NOT_EVALUATED"  # query value for inspections without a stored verdict
 
@@ -387,6 +390,9 @@ def evaluate(report: Mapping[str, Any], *, has_drawing: bool, scale: Mapping[str
             if k in identification}
     if defects and doubts:  # cannot happen (doubts block confirmation); kept as a guard
         raise AssertionError("a defect was confirmed although the comparison is in doubt")
+    from .positional import summarise as position_summary  # noqa: PLC0415 - engine module, imported lazily
+    position = position_summary(report, trusted=alignment_ok and not doubts,
+                                doubts=doubts + ([] if alignment_ok else ["the drawing alignment is not reliable"]))
     return {**base, "verdict": verdict, "reasons": reasons, "feature_counts": counts,
             "alignment": alignment, "comparison_doubts": doubts, "tolerances": tolerance_summary(results),
-            "features": features}
+            "features": features, "position_check": position}

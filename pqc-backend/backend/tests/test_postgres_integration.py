@@ -110,6 +110,30 @@ class TestPostgreSQLIntegration(unittest.TestCase):
             self.assertEqual(stored_file.sha256, "a" * 64)
             self.assertEqual(feature.feature_id, "H1")
 
+    def test_position_check_round_trips_through_jsonb_and_the_read_api(self):
+        """The positional summary is stored inside verdict_details (JSONB): no new column, read back unchanged."""
+        import json
+        from backend.partvision_backend import qc
+        from backend.partvision_backend.api.v1.read_inspections import _verdict_fields
+        from backend.partvision_backend.api.v1.schemas import PositionCheck
+
+        report = json.loads((Path(__file__).parent / "fixtures" / "qc_reports" / "photo1.json").read_text())
+        verdict = qc.evaluate(report, has_drawing=True, scale={"source": "drawing_fit"})
+        self.assertIsNotNone(verdict["position_check"])
+        inspection_id = uuid.uuid4()
+        with Session(self.engine) as session, session.begin():
+            session.add(Inspection(id=inspection_id, status="COMPLETED", profile="auto",
+                                   result_status=verdict["verdict"], verdict_rule_version=verdict["rule_version"],
+                                   scale_source="drawing_fit", options={}, summary={},
+                                   verdict_details={"verdict": verdict, "scale": {"source": "drawing_fit"}}))
+        with Session(self.engine) as session:
+            stored = session.get(Inspection, inspection_id)
+            self.assertEqual(stored.verdict_details["verdict"]["position_check"], verdict["position_check"])
+            public = _verdict_fields(stored)["verdict"]
+        checked = PositionCheck.model_validate(public["position_check"])
+        self.assertEqual(checked.result, verdict["position_check"]["result"])
+        self.assertEqual(checked.totals.expected, verdict["position_check"]["totals"]["expected"])
+
     def test_foreign_key_and_status_constraints_are_enforced(self):
         with Session(self.engine) as session:
             session.add(File(

@@ -187,6 +187,8 @@ export interface InspectionOptions {
   hole_polarity?: "dark" | "bright";
   ignore_calib?: boolean;
   known_mm?: string[];
+  /** File name of a parts-library drawing (GET /api/v1/library/parts) to compare the photo with instead of identifying the part automatically: the user's choice of product / face, e.g. to settle an ambiguous identification. Not with an uploaded drawing or profile 'inspect'. */
+  library_drawing?: string | null;
   mirror?: "auto" | "no" | "yes";
   mm_per_px?: number | null;
   pockets?: string;
@@ -267,6 +269,65 @@ export interface MeasurementUnits {
   tolerances?: string;
 }
 
+/** Feature presence and positional verification (partvision/positional.py), computed by the backend: PERFECT (all found, all verified in position, nothing extra, pattern checks agree, trusted comparison), MISMATCH (a missing, misplaced, grossly wrong-size or extra feature, or an off pattern, on a trusted comparison) or INCONCLUSIVE (the photo cannot decide). It does not replace the QC verdict. */
+export interface PositionCheck {
+  basis?: string | null;
+  by_kind: Record<string, PositionCounts>;
+  defects?: PositionDefect[];
+  extras?: PositionExtra[];
+  not_checked?: PositionNote[];
+  pattern_checks?: PositionPatternCheck[];
+  reasons?: string[];
+  result: "PERFECT" | "MISMATCH" | "INCONCLUSIVE";
+  rule_version: string;
+  summary?: string | null;
+  totals: PositionCounts;
+  trusted_comparison: boolean;
+  uncertain?: PositionNote[];
+}
+
+/** Feature counts of one kind (or all kinds). Percentages are null when a feature could not be checked. */
+export interface PositionCounts {
+  correct: number;
+  detected: number;
+  detection_pct?: number | null;
+  expected: number;
+  extra?: number;
+  misplaced: number;
+  missing: number;
+  not_checked: number;
+  position_pct?: number | null;
+  uncertain: number;
+  wrong_size: number;
+}
+
+export interface PositionDefect {
+  detail: string;
+  deviation_mm?: number | null;
+  feature_id: string;
+  kind: string;
+  problem: "missing" | "misplaced" | "wrong_size" | "extra" | "pattern";
+}
+
+export interface PositionExtra {
+  at_mm?: Array<number | null>;
+  feature_id: string;
+  kind: string;
+  size_mm?: number | null;
+}
+
+export interface PositionNote {
+  feature_id: string;
+  kind: string;
+  reason: string;
+}
+
+export interface PositionPatternCheck {
+  check: string;
+  note?: string;
+  status?: string | null;
+}
+
 /** Why the inspection got its result_status. */
 export interface QCVerdict {
   alignment?: Record<string, unknown> | null;
@@ -275,6 +336,8 @@ export interface QCVerdict {
   feature_counts?: Record<string, number> | null;
   /** Drawing identification used for this verdict: status identified / ambiguous / not_identified, scores and the product model. */
   identification?: Record<string, unknown> | null;
+  /** Feature presence and positional verification. Null for photo-only inspections and for inspections stored before it existed (2026-12-23). */
+  position_check?: PositionCheck | null;
   reasons: string[];
   required_features?: string | null;
   rule_version: string;

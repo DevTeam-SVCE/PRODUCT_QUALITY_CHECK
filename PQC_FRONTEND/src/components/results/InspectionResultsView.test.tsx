@@ -151,7 +151,10 @@ test('no frontend source defines or derives the old PERFECT / NOT CONFIRMED / MI
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path);
+      // generated from the backend's OpenAPI schema: the backend's own result names (e.g. position_check.result)
+      if (statSync(path).isDirectory()) {
+        if (path !== join(root, 'api', 'generated')) walk(path);
+      }
       else if (/\.(ts|tsx)$/.test(name) && !name.endsWith('.test.ts') && !name.endsWith('.test.tsx')) files.push(path);
     }
   };

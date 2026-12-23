@@ -358,22 +358,26 @@ def build_raster(circles, segs, notes, default_tol, default_pos_tol, outline_is_
     for x, y, r, _ in circles:
         cv2.circle(lines, tuple(to_px([x, y])), int(round(r * k * 16)), 255, 1, cv2.LINE_8, shift=4)
     lines = cv2.morphologyEx(lines, cv2.MORPH_CLOSE, np.ones((kd["close_px"],) * 2, np.uint8))  # seal sub-0.1 mm gaps
-    n_frames = 0
-    while True:
-        filled = lines.copy()
+    circ_px = [to_px([x, y]) / 16 for x, y, r, _ in circles]
+
+    def n_inside(c):
+        return sum(cv2.pointPolygonTest(c, (float(q[0]), float(q[1])), False) > 0 for q in circ_px)
+
+    def regions(work):
+        filled = work.copy()
         ff = np.zeros((Hc + 2, Wc + 2), np.uint8)
         cv2.floodFill(filled, ff, (0, 0), 128)
-        solid = (filled != 128).astype(np.uint8)  # everything enclosed by line work, plus the lines
-        comps, _ = cv2.findContours(solid, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-        comps = [c for c in comps if cv2.contourArea(c) > kd["min_region_px"]]
+        solid_ = (filled != 128).astype(np.uint8)  # everything enclosed by line work, plus the lines
+        comps_, _ = cv2.findContours(solid_, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        comps_ = [c for c in comps_ if cv2.contourArea(c) > kd["min_region_px"]]
+        best_ = max(comps_, key=lambda c: (n_inside(c), cv2.contourArea(c))) if comps_ else None
+        return solid_, comps_, best_
+
+    n_frames = 0
+    while True:
+        solid, comps, best = regions(lines)
         if not comps:
             raise SystemExit("No closed outline found in the drawing.")
-        circ_px = [to_px([x, y]) / 16 for x, y, r, _ in circles]
-
-        def n_inside(c):
-            return sum(cv2.pointPolygonTest(c, (float(q[0]), float(q[1])), False) > 0 for q in circ_px)
-
-        best = max(comps, key=lambda c: (n_inside(c), cv2.contourArea(c)))
         # a rectangular border around everything: erase it and look again
         ap = cv2.approxPolyDP(best, kd["frame_corner_approx_frac"] * cv2.arcLength(best, True), True)
         x_, y_, w_, h_ = cv2.boundingRect(best)
@@ -382,10 +386,21 @@ def build_raster(circles, segs, notes, default_tol, default_pos_tol, outline_is_
             inner = cv2.erode(solid, np.ones((5, 5), np.uint8))
             free = ((inner > 0) & (lines == 0)).astype(np.uint8)
             n, lab, st, _ = cv2.connectedComponentsWithStats(free, connectivity=4)
-            if n > 1 and st[1:, 4].max() > kd["frame_min_empty"] * w_ * h_:  # mostly empty inside: a frame, not a plate
-                cv2.drawContours(lines, [best], -1, 0, 5)
-                n_frames += 1
-                continue
+            if n > 1 and st[1:, 4].max() > kd["frame_min_empty"] * w_ * h_:  # mostly empty inside: a frame?
+                trial = lines.copy()
+                cv2.drawContours(trial, [best], -1, 0, 5)
+                _, comps_t, best_t = regions(trial)
+                # a border frame encloses the part, whose own outline still holds every circle the frame held and
+                # is much larger than those circles; a plain plate with a few holes (mostly empty too) falls apart
+                # into its holes (the best region is then a hole disc itself): keep the plate as the outline
+                held = [r for (x, y, r, _), q in zip(circles, circ_px)
+                        if best_t is not None and cv2.pointPolygonTest(best_t, (float(q[0]), float(q[1])), False) > 0]
+                discs = sum(math.pi * (r * k) ** 2 for r in held)
+                if best_t is not None and n_inside(best_t) >= n_inside(best) \
+                        and cv2.contourArea(best_t) > 4.0 * max(discs, 1.0):
+                    lines = trial
+                    n_frames += 1
+                    continue
         break
     if n_frames:
         notes.append(f"{n_frames} rectangular border frame(s) around the drawing were ignored.")

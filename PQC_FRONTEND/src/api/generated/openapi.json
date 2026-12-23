@@ -1239,6 +1239,22 @@
             "title": "Known Mm",
             "type": "array"
           },
+          "library_drawing": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\- ]*\\.(dxf|json)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "File name of a parts-library drawing (GET /api/v1/library/parts) to compare the photo with instead of identifying the part automatically: the user's choice of product / face, e.g. to settle an ambiguous identification. Not with an uploaded drawing or profile 'inspect'.",
+            "title": "Library Drawing"
+          },
           "mirror": {
             "default": "auto",
             "enum": [
@@ -1792,6 +1808,335 @@
         "title": "MeasurementUnits",
         "type": "object"
       },
+      "PositionCheck": {
+        "description": "Feature presence and positional verification (partvision/positional.py), computed by the backend:\nPERFECT (all found, all verified in position, nothing extra, pattern checks agree, trusted comparison),\nMISMATCH (a missing, misplaced, grossly wrong-size or extra feature, or an off pattern, on a trusted comparison)\nor INCONCLUSIVE (the photo cannot decide). It does not replace the QC verdict.",
+        "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Basis"
+          },
+          "by_kind": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PositionCounts"
+            },
+            "title": "By Kind",
+            "type": "object"
+          },
+          "defects": {
+            "items": {
+              "$ref": "#/components/schemas/PositionDefect"
+            },
+            "title": "Defects",
+            "type": "array"
+          },
+          "extras": {
+            "items": {
+              "$ref": "#/components/schemas/PositionExtra"
+            },
+            "title": "Extras",
+            "type": "array"
+          },
+          "not_checked": {
+            "items": {
+              "$ref": "#/components/schemas/PositionNote"
+            },
+            "title": "Not Checked",
+            "type": "array"
+          },
+          "pattern_checks": {
+            "items": {
+              "$ref": "#/components/schemas/PositionPatternCheck"
+            },
+            "title": "Pattern Checks",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "result": {
+            "enum": [
+              "PERFECT",
+              "MISMATCH",
+              "INCONCLUSIVE"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "rule_version": {
+            "title": "Rule Version",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Summary"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PositionCounts"
+          },
+          "trusted_comparison": {
+            "title": "Trusted Comparison",
+            "type": "boolean"
+          },
+          "uncertain": {
+            "items": {
+              "$ref": "#/components/schemas/PositionNote"
+            },
+            "title": "Uncertain",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rule_version",
+          "result",
+          "trusted_comparison",
+          "by_kind",
+          "totals"
+        ],
+        "title": "PositionCheck",
+        "type": "object"
+      },
+      "PositionCounts": {
+        "description": "Feature counts of one kind (or all kinds). Percentages are null when a feature could not be checked.",
+        "properties": {
+          "correct": {
+            "title": "Correct",
+            "type": "integer"
+          },
+          "detected": {
+            "title": "Detected",
+            "type": "integer"
+          },
+          "detection_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detection Pct"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "integer"
+          },
+          "extra": {
+            "default": 0,
+            "title": "Extra",
+            "type": "integer"
+          },
+          "misplaced": {
+            "title": "Misplaced",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "not_checked": {
+            "title": "Not Checked",
+            "type": "integer"
+          },
+          "position_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position Pct"
+          },
+          "uncertain": {
+            "title": "Uncertain",
+            "type": "integer"
+          },
+          "wrong_size": {
+            "title": "Wrong Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected",
+          "detected",
+          "missing",
+          "not_checked",
+          "correct",
+          "misplaced",
+          "uncertain",
+          "wrong_size"
+        ],
+        "title": "PositionCounts",
+        "type": "object"
+      },
+      "PositionDefect": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "deviation_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Deviation Mm"
+          },
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "problem": {
+            "enum": [
+              "missing",
+              "misplaced",
+              "wrong_size",
+              "extra",
+              "pattern"
+            ],
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature_id",
+          "kind",
+          "problem",
+          "detail"
+        ],
+        "title": "PositionDefect",
+        "type": "object"
+      },
+      "PositionExtra": {
+        "properties": {
+          "at_mm": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "At Mm",
+            "type": "array"
+          },
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "size_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Size Mm"
+          }
+        },
+        "required": [
+          "feature_id",
+          "kind"
+        ],
+        "title": "PositionExtra",
+        "type": "object"
+      },
+      "PositionNote": {
+        "properties": {
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature_id",
+          "kind",
+          "reason"
+        ],
+        "title": "PositionNote",
+        "type": "object"
+      },
+      "PositionPatternCheck": {
+        "properties": {
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "title": "PositionPatternCheck",
+        "type": "object"
+      },
       "QCVerdict": {
         "description": "Why the inspection got its result_status.",
         "properties": {
@@ -1852,6 +2197,18 @@
             "default": null,
             "description": "Drawing identification used for this verdict: status identified / ambiguous / not_identified, scores and the product model.",
             "title": "Identification"
+          },
+          "position_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PositionCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Feature presence and positional verification. Null for photo-only inspections and for inspections stored before it existed (2026-12-23)."
           },
           "reasons": {
             "items": {

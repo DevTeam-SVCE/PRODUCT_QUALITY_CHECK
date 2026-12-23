@@ -10,11 +10,13 @@ import {
   ApiError,
   addLibraryPart,
   describeApiError,
+  listLibraryParts,
   newClientRequestId,
   submitInspectionWithRecovery,
   type AddPartResponse,
   type InspectionOptions,
   type InspectionProfile,
+  type LibraryDrawing,
 } from '../../api/pqcApi';
 import { loadInspectionDetail, type InspectionDetail } from '../../api/inspectionDetail';
 import type { PartImageFile } from '../../types/inspection';
@@ -31,6 +33,7 @@ import { NewPartFromStepPanel } from '../../components/inspection/NewPartFromSte
 import { PartCapturePanel } from '../../components/inspection/PartCapturePanel';
 import { StepModulePanel } from '../../components/inspection/StepModulePanel';
 import { DrawingFilePanel } from '../../components/inspection/DrawingFilePanel';
+import { ProductSelector } from '../../components/inspection/ProductSelector';
 
 type WorkflowStage = 1 | 2 | 3;
 
@@ -50,6 +53,20 @@ export const NewInspectionPage: React.FC = () => {
   const [drawingFile, setDrawingFile] = useState<File | null>(null);
   const [drawingError, setDrawingError] = useState<string | null>(null);
   const drawingPanelRef = useRef<HTMLElement | null>(null);
+
+  // Product: identified automatically (null) or a parts-library drawing chosen by the user (options.library_drawing).
+  const [libraryDrawing, setLibraryDrawing] = useState<string | null>(null);
+  const [libraryDrawings, setLibraryDrawings] = useState<LibraryDrawing[] | null>(null);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    listLibraryParts(controller.signal)
+      .then((r) => setLibraryDrawings(r.drawings))
+      .catch((err) => {
+        if (!(err instanceof DOMException && err.name === 'AbortError')) setLibraryError(describeApiError(err));
+      });
+    return () => controller.abort();
+  }, [registration]); // reloaded after a new module was registered
 
   // `options` multipart field (InspectionOptions). Empty = backend defaults.
   const [profile, setProfile] = useState<'' | InspectionProfile>('');
@@ -152,7 +169,7 @@ export const NewInspectionPage: React.FC = () => {
     }
   };
 
-  const buildOptions = (): { options: InspectionOptions; error: string | null } => {
+  const buildOptions = (chosen: string | null = libraryDrawing): { options: InspectionOptions; error: string | null } => {
     const options: InspectionOptions = {};
     if (rejectedStep) {
       return {
@@ -172,6 +189,13 @@ export const NewInspectionPage: React.FC = () => {
     if (stepFile && profile === 'inspect') {
       return { options, error: "profile 'inspect' is photo-only and would not use the new module's DXF files." };
     }
+    if (chosen && (drawingFile || stepFile)) {
+      return { options, error: 'Choose either a product from the parts library or a drawing / STEP file, not both.' };
+    }
+    if (chosen && profile === 'inspect') {
+      return { options, error: `profile 'inspect' is photo-only and would not use the chosen product ${chosen}.` };
+    }
+    if (chosen) options.library_drawing = chosen;
     if (profile) options.profile = profile;
     if (mmPerPx.trim()) {
       const value = Number(mmPerPx);
@@ -183,9 +207,9 @@ export const NewInspectionPage: React.FC = () => {
     return { options, error: null };
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (chosen: string | null = libraryDrawing) => {
     if (!partImage?.rawFile) return;
-    const { options, error } = buildOptions();
+    const { options, error } = buildOptions(chosen);
     setStage(3);
     setDetail(null);
     setRecoveredNotice(null);
@@ -245,6 +269,7 @@ export const NewInspectionPage: React.FC = () => {
     setRecoveredNotice(null);
     setSubmitError(null);
     setProfile('');
+    setLibraryDrawing(null);
     setMmPerPx('');
     setPartHeight('');
     setStage(1);
@@ -311,8 +336,22 @@ export const NewInspectionPage: React.FC = () => {
                   block: 'start',
                 })
               }
-              onContinueToInspection={handleSubmit}
+              onContinueToInspection={() => void handleSubmit()}
               partHeightMm={partHeightMm}
+            />
+
+            <ProductSelector
+              value={libraryDrawing}
+              onChange={setLibraryDrawing}
+              drawings={libraryDrawings}
+              loadError={libraryError}
+              disabledReason={
+                drawingFile
+                  ? `A drawing file (${drawingFile.name}) is chosen: the photo is compared with it.`
+                  : stepFile
+                    ? `A new module STEP file (${stepFile.name}) is chosen: its DXF files are used.`
+                    : null
+              }
             />
 
             {/* Existing modules: DXF file selected by the backend. New module: STEP file → parts library. */}
@@ -410,7 +449,7 @@ export const NewInspectionPage: React.FC = () => {
               partImage={partImage}
               onPartImageChange={handlePartImageChange}
               onBackToDrawing={() => setStage(1)}
-              onContinueToInspection={handleSubmit}
+              onContinueToInspection={() => void handleSubmit()}
               partHeightMm={partHeightMm}
             />
           </motion.div>
@@ -480,7 +519,7 @@ export const NewInspectionPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={handleSubmit}
+                    onClick={() => void handleSubmit()}
                     className="rounded-md bg-[#087E8B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#066875]"
                   >
                     Retry
@@ -500,7 +539,7 @@ export const NewInspectionPage: React.FC = () => {
               </div>
             )}
             {detail && !submitting && isUnidentified(detail.report) && (
-              <NewPartFromStepPanel onAddedRerun={handleSubmit} />
+              <NewPartFromStepPanel onAddedRerun={() => void handleSubmit()} />
             )}
             {detail && (
               <InspectionResultsView
@@ -510,6 +549,10 @@ export const NewInspectionPage: React.FC = () => {
                 totalMeasurements={detail.totalMeasurements}
                 measurementUnits={detail.measurementUnits}
                 files={detail.files}
+                onChooseDrawing={(name) => {
+                  setLibraryDrawing(name);
+                  void handleSubmit(name);
+                }}
               />
             )}
           </motion.div>

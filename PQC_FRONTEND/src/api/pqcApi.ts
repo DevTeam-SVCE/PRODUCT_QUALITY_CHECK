@@ -53,6 +53,10 @@ export type QCVerdict = Schema.QCVerdict;
 export type ScaleInfo = Schema.ScaleInfo;
 export type AddPartResponse = Schema.AddPartResponse;
 export type LibraryListResponse = Schema.LibraryListResponse;
+export type LibraryDrawing = Schema.LibraryDrawing;
+/** Feature presence + positional verification, computed only by the backend (partvision/positional.py). */
+export type PositionCheck = Schema.PositionCheck;
+export type PositionCounts = Schema.PositionCounts;
 
 export type InspectionStatus = Schema.InspectionStatusResponse['status'];
 export type InspectionProfile = NonNullable<Schema.InspectionOptions['profile']>;

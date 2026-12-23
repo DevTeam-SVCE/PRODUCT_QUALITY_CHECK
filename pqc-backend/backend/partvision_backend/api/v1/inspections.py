@@ -168,7 +168,21 @@ async def submit_inspection(
                 "photo is then matched automatically. Or upload the drawing as DXF or a JSON spec.",
             )
     parsed_options = _parse_options(options)
-    if parsed_options.profile == "drawing" and drawing is None:
+    chosen_drawing = None
+    if parsed_options.library_drawing is not None:
+        if drawing is not None:
+            raise APIError(422, "INVALID_OPTIONS",
+                           "Choose either a parts-library drawing (library_drawing) or upload a drawing file, not both.")
+        if parsed_options.profile == "inspect":
+            raise APIError(422, "INVALID_OPTIONS",
+                           "profile='inspect' is photo-only and would ignore library_drawing; use 'auto' or 'drawing'.")
+        library = await asyncio.to_thread(drawing_library.list_drawings, settings.library_dirs())
+        chosen_drawing = next((p for p in library if p.name == parsed_options.library_drawing), None)
+        if chosen_drawing is None:
+            raise APIError(422, "LIBRARY_DRAWING_NOT_FOUND",
+                           f"The parts library has no drawing named '{parsed_options.library_drawing}' "
+                           "(see GET /api/v1/library/parts).")
+    if parsed_options.profile == "drawing" and drawing is None and chosen_drawing is None:
         raise APIError(422, "INVALID_OPTIONS", "profile='drawing' requires a drawing file.")
     if parsed_options.profile == "inspect" and drawing is not None:
         raise APIError(
@@ -236,7 +250,7 @@ async def submit_inspection(
         selection = await inspection_service.select_drawing(
             library_dirs=settings.library_dirs(), profile=parsed_options.profile, image_path=image_upload.path,
             drawing_upload=drawing_upload, identification_timeout=settings.identification_timeout_seconds,
-            store_library_drawing=store_library_drawing)
+            store_library_drawing=store_library_drawing, chosen_drawing=chosen_drawing)
         drawing_upload = selection.drawing_upload
         engine_drawing_path = selection.engine_drawing_path
         identification = selection.identification
@@ -247,7 +261,8 @@ async def submit_inspection(
             evidence, reason = get_capture_manager().verify_capture(capture_session_id, capture_id, image_upload.sha256)
             capture_evidence = evidence.as_dict() if evidence is not None else None
             capture_reference = {"session_id": capture_session_id, "capture_id": capture_id, "reason": reason}
-        engine_options = parsed_options.model_dump(exclude_unset=True)
+        # library_drawing selects the drawing (above); it is not an engine option
+        engine_options = parsed_options.model_dump(exclude_unset=True, exclude={"library_drawing"})
         engine_mm_per_px, scale_info = qc.resolve_scale(
             engine_options, drawing_upload is not None, capture_evidence, capture_reference)
         if engine_mm_per_px is not None:

@@ -12,6 +12,7 @@ import { formatBytes } from '../../utils/inspectionValidation';
 import { AuthedFileLink, AuthedImage } from '../files/AuthedFile';
 import { FeatureStatusIndicator, QcVerdictBadge } from '../ui/StatusBadge';
 import { useAppTranslation } from '../../i18n/LanguageContext';
+import { PositionalSummary } from './PositionalSummary';
 
 /**
  * The DXF file the backend actually used for this inspection: the report's source_files.drawing, or (when there
@@ -50,6 +51,8 @@ export interface InspectionResultsViewProps {
   measurementUnits?: InspectionMeasurementsResponse['units'] | null;
   /** GET /inspections/{id}/files → files. */
   files: InspectionFileMetadata[];
+  /** Re-run with this parts-library drawing (the user settles an ambiguous identification). */
+  onChooseDrawing?: (drawing: string) => void;
 }
 
 /** What the millimetre values are (backend scale.measurement_basis.kind). */
@@ -122,6 +125,7 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
   totalMeasurements,
   measurementUnits,
   files,
+  onChooseDrawing,
 }) => {
   const { t } = useAppTranslation();
   const id = inspection.inspection_id;
@@ -161,6 +165,14 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
     (k) => [k, (report![k] as unknown[]).length] as const,
   );
   const summaryEntries = Object.entries(inspection.summary ?? {});
+  const positionCheck = verdict?.position_check ?? null;
+  // the two drawings an ambiguous identification could not separate (library file names)
+  const ambiguousChoices =
+    identificationStatus === 'ambiguous'
+      ? [dxf.name, typeof runnerUp?.drawing === 'string' ? runnerUp.drawing : null].filter(
+          (n): n is string => typeof n === 'string' && n.length > 0,
+        )
+      : [];
 
   return (
     <div className="space-y-6">
@@ -171,6 +183,34 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
         >
           <strong>{inspection.error_code ?? 'FAILED'}</strong>
           {inspection.error_message ? `: ${inspection.error_message}` : ''}
+        </div>
+      )}
+
+      {positionCheck && inspection.status === 'COMPLETED' && <PositionalSummary check={positionCheck} />}
+
+      {ambiguousChoices.length > 0 && (
+        <div
+          data-testid="identification-choice"
+          className="rounded-lg border border-[#E5A12A]/55 bg-[#FFF8EC] px-4 py-3 text-sm text-[#17232D]"
+        >
+          <p className="font-semibold text-[#8A5A12]">Which product is this? The photo fits two drawings almost equally well.</p>
+          <p className="mt-0.5 text-xs text-[#455563]">
+            Nothing is confirmed until the drawing is settled. Choose the correct one to inspect this photo against it.
+          </p>
+          {onChooseDrawing && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {ambiguousChoices.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => onChooseDrawing(name)}
+                  className="rounded-md border border-[#087E8B] bg-[#FFFFFF] px-3 py-1.5 font-mono text-xs font-semibold text-[#087E8B] hover:bg-[#087E8B] hover:text-white"
+                >
+                  Inspect as {name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -252,6 +292,9 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
                     (not identified in the parts library)
                   </span>
                 )}
+                {identification?.method === 'user_selected' && (
+                  <span data-testid="drawing-user-selected" className="ml-2 text-xs text-[#647586]">(chosen by you from the parts library)</span>
+                )}
                 {identification?.method === 'uploaded_library_drawing' && (
                   <span className="ml-2 text-xs text-[#647586]">(parts library DXF file)</span>
                 )}
@@ -315,6 +358,10 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
         </div>
 
         {inspection.status === 'COMPLETED' && (
+          <details open={!positionCheck} className="mt-5 group">
+          <summary className="no-print cursor-pointer text-xs font-semibold text-[#455563]">
+            Technical details: QC release rules, tolerances, scale and measurement basis
+          </summary>
           <div
             data-testid="qc-verdict"
             className="mt-5 rounded-lg border border-[#DCE3E8] bg-[#F2F5F7] px-4 py-3 text-xs text-[#17232D]"
@@ -414,6 +461,7 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
               </div>
             )}
           </div>
+          </details>
         )}
 
         {summaryEntries.length > 0 && (
@@ -539,11 +587,12 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
         </section>
       </div>
 
-      {/* Drawing feature results from GET /measurements */}
-      <section className="rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-5 overflow-hidden">
-        <h3 className="font-display text-base font-semibold text-[#17232D]">
+      {/* Drawing feature results from GET /measurements: technical detail once the positional summary is shown */}
+      <details open={!positionCheck} data-testid="feature-measurements" className="rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-5 overflow-hidden">
+        <summary className="cursor-pointer font-display text-base font-semibold text-[#17232D]">
           {t.results.featureTableTitle}
-        </h3>
+          {positionCheck ? <span className="ml-2 text-xs font-normal text-[#647586]">(measurements and tolerances)</span> : null}
+        </summary>
         <p className="mt-1 text-xs text-[#647586]">
           DXF comparison feature results ({measurements.length} of {totalMeasurements}), only produced when a DXF file
           is selected or submitted. Positions and sizes in {posUnit}; deviations and tolerances in mm. Engine status is
@@ -615,7 +664,7 @@ export const InspectionResultsView: React.FC<InspectionResultsViewProps> = ({
             </table>
           </div>
         )}
-      </section>
+      </details>
 
       {/* All stored files from GET /files */}
       <section className="rounded-xl border border-[#DCE3E8] bg-[#FFFFFF] p-5">
