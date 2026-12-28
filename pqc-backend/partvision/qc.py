@@ -28,7 +28,8 @@ verified) never counts towards PASS. Inspections stored before this rule existed
 ("not evaluated"); nothing is back-filled.
 
 Positional summary (verdict "position_check", partvision/positional.py): feature presence and position only,
-PERFECT / MISMATCH / INCONCLUSIVE, on the same trust rule. It does not change the QC verdict above.
+MATCHED / MISMATCH / NEEDS_REVIEW (older reports: PERFECT / INCONCLUSIVE), on the same trust rule. It does not
+change the QC verdict above.
 
 Required features: every feature of the drawing the photo was compared with. No per-part list of optional features
 is configured (a parts-library sidecar can approve tolerances, but cannot yet mark features optional).
@@ -156,6 +157,15 @@ def finish_scale(scale: dict, report: Mapping[str, Any]) -> dict:
     reg = drawing.get("registration") if drawing and isinstance(drawing.get("registration"), dict) else {}
     engine_mm = _finite(report.get("mm_per_px"))
     px_per_mm = _finite(reg.get("px_per_mm"))
+    conflict = reg.get("fixed_scale_check") if isinstance(reg.get("fixed_scale_check"), dict) else None
+    if conflict and conflict.get("used") == "fitted" and px_per_mm:
+        # the engine found the given scale inconsistent with the drawing and aligned at the drawing's own scale:
+        # millimetres are relative to the drawing, absolute size is not verified (scale_conflict_reason())
+        scale["mm_per_px"] = 1.0 / px_per_mm
+        scale["independent"] = False
+        scale["validated"] = False
+        scale["scale_conflict"] = dict(conflict)
+        scale.setdefault("issues", []).append(scale_conflict_reason(conflict))
     if scale.get("mm_per_px") is None:
         if scale["source"] == SCALE_DRAWING_FIT and px_per_mm:
             scale["mm_per_px"] = 1.0 / px_per_mm
@@ -172,6 +182,15 @@ def finish_scale(scale: dict, report: Mapping[str, Any]) -> dict:
         "image_dims_mm_available": scale["source"] != SCALE_NONE and scale.get("mm_per_px") is not None,
     }
     return scale
+
+
+def scale_conflict_reason(conflict: Mapping[str, Any]) -> str:
+    """Why the given (capture) scale was not used: drawing_align's registration.fixed_scale_check."""
+    pct = float(conflict.get("fitted_vs_fixed_pct") or 0.0)
+    return (f"the part measures {abs(pct):.1f}% {'larger' if pct > 0 else 'smaller'} than the drawing at the capture "
+            "scale and the drawing does not fit at that scale: the face is above the A4 sheet (part height not "
+            "entered) or the part is not to drawing size; positions were checked at the drawing's own scale, "
+            "absolute size is not verified")
 
 
 def measurement_basis(scale: Mapping[str, Any], reg: Mapping[str, Any]) -> dict:
@@ -306,8 +325,8 @@ def tolerance_summary(results: list[Mapping[str, Any]]) -> dict:
     by_source: dict[str, int] = {}
     unapproved: list[str] = []
     for r in results:
-        if r.get("status") == "UNKNOWN":
-            continue
+        if r.get("status") == "UNKNOWN" or r.get("kind") == "unknown":
+            continue  # extras and surface marks have no tolerance of their own
         if r.get("status") == "NOT MEASURED" and "tol_source" not in r:
             continue  # not judged on its own (a chamfer circle judged with its hole, a visual feature)
         src = feature_tolerance_source(r)
@@ -391,8 +410,15 @@ def evaluate(report: Mapping[str, Any], *, has_drawing: bool, scale: Mapping[str
     if defects and doubts:  # cannot happen (doubts block confirmation); kept as a guard
         raise AssertionError("a defect was confirmed although the comparison is in doubt")
     from .positional import summarise as position_summary  # noqa: PLC0415 - engine module, imported lazily
+    conflict = (drawing.get("registration") or {}).get("fixed_scale_check") or {}
+    blockers = [scale_conflict_reason(conflict)] if conflict.get("used") == "fitted" else []
+    if blockers and verdict == PASS:  # cannot happen (the scale is then not validated); kept as a guard
+        verdict = NEEDS_REVIEW
+    if blockers:
+        reasons.append("absolute size not verified: " + blockers[0])
     position = position_summary(report, trusted=alignment_ok and not doubts,
-                                doubts=doubts + ([] if alignment_ok else ["the drawing alignment is not reliable"]))
+                                doubts=doubts + ([] if alignment_ok else ["the drawing alignment is not reliable"]),
+                                blockers=blockers)
     return {**base, "verdict": verdict, "reasons": reasons, "feature_counts": counts,
             "alignment": alignment, "comparison_doubts": doubts, "tolerances": tolerance_summary(results),
             "features": features, "position_check": position}

@@ -21,6 +21,7 @@ import {
   type InspectionHistoryResponse,
   type InspectionProfile,
   type InspectionStatus,
+  type PositionHeadline,
   type ResultStatusFilter,
 } from '../../api/pqcApi';
 import { loadInspectionDetail, type InspectionDetail } from '../../api/inspectionDetail';
@@ -45,6 +46,20 @@ export function historyListState(
   if (!page) return 'loading';
   if (page.total === 0 && !hasFilters && !loading) return 'empty';
   return 'list';
+}
+
+const POSITION_STYLE: Record<PositionHeadline['result'], string> = {
+  MATCHED: 'text-[#0E7A4E] border-[#16A36A]/30 bg-[#16A36A]/8',
+  MISMATCH: 'text-[#B53A3A] border-[#DC5454]/30 bg-[#DC5454]/8',
+  NEEDS_REVIEW: 'text-[#94620B] border-[#E5A12A]/40 bg-[#E5A12A]/10',
+};
+
+/** The history list's positional cell: the backend's result, its percentage (or the counts when it gave none). */
+export function positionCellText(p: PositionHeadline | null | undefined): string {
+  if (!p) return '—';
+  const word = p.result === 'NEEDS_REVIEW' ? 'NEEDS REVIEW' : p.result;
+  const pct = typeof p.position_pct === 'number' && Number.isFinite(p.position_pct) ? `${p.position_pct.toFixed(1)}%` : null;
+  return `${word} · ${pct ?? `${p.correct}/${p.expected} correct`}`;
 }
 
 const formatTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—');
@@ -309,6 +324,7 @@ export const HistoryReportsPage: React.FC = () => {
                         <th className="py-2.5 px-3 font-medium">created_at</th>
                         <th className="py-2.5 px-3 font-medium">status</th>
                         <th className="py-2.5 px-3 font-medium">profile</th>
+                        <th className="py-2.5 px-3 font-medium">position</th>
                         <th className="py-2.5 px-3 font-medium">QC verdict</th>
                         <th className="py-2.5 px-3 font-medium">scale</th>
                         <th className="py-2.5 px-3 font-medium">engine summary</th>
@@ -329,6 +345,15 @@ export const HistoryReportsPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-3 px-3 font-mono text-[#17232D]">{rec.profile ?? '—'}</td>
+                          <td className="py-3 px-3 whitespace-nowrap" data-testid={`history-position-${rec.inspection_id}`}>
+                            {rec.position ? (
+                              <span className={`rounded border px-2 py-0.5 font-semibold ${POSITION_STYLE[rec.position.result]}`}>
+                                {positionCellText(rec.position)}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
                           <td className="py-3 px-3">
                             {rec.status === 'COMPLETED' ? <QcVerdictBadge verdict={rec.result_status} /> : '—'}
                           </td>

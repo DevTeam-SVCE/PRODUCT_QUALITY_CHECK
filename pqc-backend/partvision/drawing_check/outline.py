@@ -78,7 +78,12 @@ def fit_outline(ctx, model, sim, dpts, res, reg, fixed, sign):
     # robust: 2-D scatter from the median distance (rms ~ 1.2 x median), so a misplaced hole cannot hide itself
     hole_rms_px = float(ko["hole_rms_from_median"] * np.median(e_h)) if len(e_h) >= ko["min_holes_for_scatter"] \
         else rms_px
-    unc_pos = math.sqrt(ko["edge_unc_px"] ** 2 + hole_rms_px ** 2) * mm
+    # hole_rms_px is a DEVIATION statistic (diagnostic only). The position uncertainty is estimated per feature
+    # from the measurement precision (datum.py); this independent value is the fallback: the centre floor and the
+    # precision with which the outline locates the part, at the coverage factor
+    kp = _k("position_reference")
+    unc_pos = kp["coverage_k"] * math.hypot(kp["centre_floor_px"],
+                                            rms_px / math.sqrt(_k("refine")["outline_equiv_points"] / 2)) * mm
     unc_size = ko["edge_unc_px"] * mm
     reg.update(uncertainty_edge_mm=unc_edge, uncertainty_hole_position_mm=unc_pos, uncertainty_hole_size_mm=unc_size,
                hole_centre_rms_px=hole_rms_px)

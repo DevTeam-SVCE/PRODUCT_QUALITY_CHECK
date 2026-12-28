@@ -139,7 +139,7 @@ import {
   newClientRequestId,
   submitInspectionWithRecovery,
 } from './pqcApi';
-import { historyListState } from '../pages/history/HistoryReportsPage';
+import { historyListState, positionCellText } from '../pages/history/HistoryReportsPage';
 import { generate } from '../../scripts/gen-api-types.mjs';
 
 type Route = (url: string, init?: RequestInit) => { status: number; body?: unknown } | 'network-error';
@@ -286,4 +286,14 @@ test('History: a backend failure is an error, never an empty history', () => {
 
 test('client request ids are UUIDs', () => {
   assert.match(newClientRequestId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test('history position cell: the backend result and percentage, counts when no percentage, dash when none', () => {
+  const p = { result: 'MISMATCH' as const, position_pct: 94.7, expected: 19, correct: 18, misplaced: 1, missing: 0,
+    extra: 0, uncertain: 0, not_checked: 0 };
+  assert.equal(positionCellText(p), 'MISMATCH · 94.7%');
+  assert.equal(positionCellText({ ...p, result: 'NEEDS_REVIEW', position_pct: null, correct: 2, expected: 5 }),
+    'NEEDS REVIEW · 2/5 correct');
+  assert.equal(positionCellText(null), '—');
+  assert.equal(positionCellText(undefined), '—');
 });

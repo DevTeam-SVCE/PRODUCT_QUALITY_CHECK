@@ -59,10 +59,45 @@ class PositionCheckApi(test_qc_api.TestQcApi):
             stored = session.get(Inspection, uuid.UUID(inspection_id)).verdict_details["verdict"]["position_check"]
         self.assertEqual(stored["result"], "MISMATCH")
 
+    def test_history_list_shows_the_same_positional_result(self):
+        response = self.submit()
+        pc = response.json()["verdict"]["position_check"]
+        listed = self.request("GET", f"{API_V1_PREFIX}/inspections").json()["inspections"]
+        item = next(i for i in listed if i["inspection_id"] == response.json()["inspection_id"])
+        self.assertEqual(item["position"]["result"], pc["result"])
+        self.assertEqual(item["position"]["position_pct"], pc["totals"]["position_pct"])
+        for k in ("expected", "correct", "misplaced", "missing", "extra", "uncertain", "not_checked"):
+            self.assertEqual(item["position"][k], pc["totals"][k], k)
+
+    def test_result_words_of_the_older_rule_are_mapped_on_read_and_not_rewritten(self):
+        response = self.submit()
+        inspection_id = response.json()["inspection_id"]
+        for old, new in (("PERFECT", "MATCHED"), ("INCONCLUSIVE", "NEEDS_REVIEW")):
+            with self.subTest(old=old):
+                with self.factory() as session:
+                    item = session.get(Inspection, uuid.UUID(inspection_id))
+                    details = dict(item.verdict_details)
+                    verdict = dict(details["verdict"])
+                    verdict["position_check"] = {**verdict["position_check"], "result": old,
+                                                 "rule_version": "position-check-2026-12-23.2"}
+                    item.verdict_details = {**details, "verdict": verdict}
+                    session.commit()
+                status = self.request("GET", f"{API_V1_PREFIX}/inspections/{inspection_id}").json()
+                pc = status["verdict"]["position_check"]
+                self.assertEqual((pc["result"], pc["legacy_result"]), (new, old))
+                listed = self.request("GET", f"{API_V1_PREFIX}/inspections").json()["inspections"]
+                self.assertEqual(next(i for i in listed if i["inspection_id"] == inspection_id)["position"]["result"],
+                                 new)
+                with self.factory() as session:  # the stored record is unchanged
+                    stored = session.get(Inspection, uuid.UUID(inspection_id)).verdict_details
+                    self.assertEqual(stored["verdict"]["position_check"]["result"], old)
+
     def test_legacy_inspections_have_no_position_check(self):
         legacy_id = self.add_legacy_inspection()
         status = self.request("GET", f"{API_V1_PREFIX}/inspections/{legacy_id}").json()
         self.assertIsNone(status["verdict"])
+        listed = self.request("GET", f"{API_V1_PREFIX}/inspections").json()["inspections"]
+        self.assertIsNone(next(i for i in listed if i["inspection_id"] == str(legacy_id))["position"])
 
     def test_selected_library_drawing_is_used_without_identification(self):
         with mock.patch.object(drawing_library, "identify_drawing",

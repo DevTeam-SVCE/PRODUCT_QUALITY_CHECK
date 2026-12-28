@@ -19,6 +19,7 @@ from ...settings import Settings, get_settings
 from ...storage import FileStorage, StorageError, get_storage
 from .errors import APIError
 from .schemas import (
+    LEGACY_POSITION_RESULT,
     FeatureMeasurement,
     InspectionFileMetadata,
     InspectionFilesResponse,
@@ -47,13 +48,41 @@ def _inspection_or_404(db: Session, inspection_id: UUID) -> Inspection:
     return inspection
 
 
+def _position_check(verdict: dict | None) -> dict | None:
+    """The stored position_check, with a result word of an older rule (PERFECT / INCONCLUSIVE) mapped to the current
+    one and kept as legacy_result. Nothing stored is changed."""
+    pc = verdict.get("position_check") if isinstance(verdict, dict) else None
+    if not isinstance(pc, dict):
+        return None
+    word = pc.get("result")
+    if word in LEGACY_POSITION_RESULT:
+        pc = {**pc, "result": LEGACY_POSITION_RESULT[word], "legacy_result": word}
+    return pc
+
+
 def _verdict_fields(item: Inspection) -> dict:
     details = item.verdict_details if isinstance(item.verdict_details, dict) else {}
     verdict = details.get("verdict") if isinstance(details.get("verdict"), dict) else None
     public = None
     if verdict and item.result_status:
         public = {k: verdict.get(k) for k in qc.PUBLIC_VERDICT_KEYS if k in verdict}
+        if "position_check" in public:
+            public["position_check"] = _position_check(verdict)
     return {"verdict": public, "scale": details.get("scale") if public else None, "scale_source": item.scale_source}
+
+
+def _position_headline(item: Inspection) -> dict | None:
+    fields = _verdict_fields(item)
+    pc = _position_check(fields["verdict"]) if fields["verdict"] else None
+    t = pc.get("totals") if pc else None
+    if not isinstance(t, dict) or pc.get("result") not in ("MATCHED", "MISMATCH", "NEEDS_REVIEW"):
+        return None
+    try:
+        return {"result": pc["result"], "position_pct": t.get("position_pct"),
+                **{k: int(t.get(k) or 0) for k in ("expected", "correct", "misplaced", "missing", "extra",
+                                                   "uncertain", "not_checked")}}
+    except (TypeError, ValueError):
+        return None
 
 
 def _metadata(item: File) -> InspectionFileMetadata:
@@ -128,6 +157,7 @@ def list_inspections(
                 started_at=_utc(row.started_at),
                 completed_at=_utc(row.completed_at),
                 summary=row.summary,
+                position=_position_headline(row),
             )
             for row in rows
         ],

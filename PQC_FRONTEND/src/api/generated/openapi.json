@@ -978,6 +978,18 @@
             "title": "Inspection Id",
             "type": "string"
           },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PositionHeadline"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Positional result (verdict.position_check); null for photo-only inspections and inspections stored before it existed."
+          },
           "profile": {
             "anyOf": [
               {
@@ -1809,8 +1821,15 @@
         "type": "object"
       },
       "PositionCheck": {
-        "description": "Feature presence and positional verification (partvision/positional.py), computed by the backend:\nPERFECT (all found, all verified in position, nothing extra, pattern checks agree, trusted comparison),\nMISMATCH (a missing, misplaced, grossly wrong-size or extra feature, or an off pattern, on a trusted comparison)\nor INCONCLUSIVE (the photo cannot decide). It does not replace the QC verdict.",
+        "description": "Feature presence and positional verification (partvision/positional.py), computed by the backend: the\nprimary inspection result. MATCHED (all found and verified in position, nothing extra, pattern checks agree,\ntrusted comparison), MISMATCH (a confirmed missing, misplaced, grossly wrong-size or extra feature, or an off\npattern) or NEEDS_REVIEW (the photo cannot decide; a possible defect is never a confirmed MISMATCH).\nInspections stored before rule 2026-12-28 said PERFECT / INCONCLUSIVE: mapped to MATCHED / NEEDS_REVIEW on read\n(legacy_result keeps the stored word). It does not replace the QC verdict.",
         "properties": {
+          "affected_features": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Features",
+            "type": "array"
+          },
           "basis": {
             "anyOf": [
               {
@@ -1830,6 +1849,33 @@
             "title": "By Kind",
             "type": "object"
           },
+          "capture_quality": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the photo's geometry limits the comparison (mapping model, consistency, face-height scale conflict, parallax features, undecided presence) with operator warnings; null on older rules.",
+            "title": "Capture Quality"
+          },
+          "confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "True when the result is decided on a trusted comparison (MATCHED or MISMATCH); null on older rules.",
+            "title": "Confirmed"
+          },
           "defects": {
             "items": {
               "$ref": "#/components/schemas/PositionDefect"
@@ -1843,6 +1889,26 @@
             },
             "title": "Extras",
             "type": "array"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/PositionFeature"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "legacy_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The stored result word of an older rule, if mapped.",
+            "title": "Legacy Result"
           },
           "not_checked": {
             "items": {
@@ -1865,11 +1931,25 @@
             "title": "Reasons",
             "type": "array"
           },
+          "reference": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Positional reference: model, datums, consistency of the photo's mapping.",
+            "title": "Reference"
+          },
           "result": {
             "enum": [
-              "PERFECT",
+              "MATCHED",
               "MISMATCH",
-              "INCONCLUSIVE"
+              "NEEDS_REVIEW"
             ],
             "title": "Result",
             "type": "string"
@@ -1889,6 +1969,13 @@
             ],
             "default": null,
             "title": "Summary"
+          },
+          "surface_marks": {
+            "items": {
+              "$ref": "#/components/schemas/PositionSurfaceMark"
+            },
+            "title": "Surface Marks",
+            "type": "array"
           },
           "totals": {
             "$ref": "#/components/schemas/PositionCounts"
@@ -1918,6 +2005,12 @@
       "PositionCounts": {
         "description": "Feature counts of one kind (or all kinds). Percentages are null when a feature could not be checked.",
         "properties": {
+          "cannot_decide": {
+            "default": 0,
+            "description": "Holes neither found nor shown absent (hole-scale structure at their place): counted in not_checked, never missing.",
+            "title": "Cannot Decide",
+            "type": "integer"
+          },
           "correct": {
             "title": "Correct",
             "type": "integer"
@@ -2084,6 +2177,169 @@
         "title": "PositionExtra",
         "type": "object"
       },
+      "PositionFeature": {
+        "description": "One expected feature's positional class (each expected feature exactly once).",
+        "properties": {
+          "deviation_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Deviation Mm"
+          },
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit Mm"
+          },
+          "position": {
+            "enum": [
+              "correct",
+              "misplaced",
+              "uncertain",
+              "missing",
+              "not_checked"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "presence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "found",
+                  "missing",
+                  "cannot_decide"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "found (measured), missing (searched and the place is plain: evidence of absence) or cannot_decide (not measurable, not shown absent); null when not searched or on older rules.",
+            "title": "Presence"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "uncertainty_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Uncertainty Mm"
+          }
+        },
+        "required": [
+          "feature_id",
+          "kind",
+          "position"
+        ],
+        "title": "PositionFeature",
+        "type": "object"
+      },
+      "PositionHeadline": {
+        "description": "The positional result shown in the history list (same values as verdict.position_check).",
+        "properties": {
+          "correct": {
+            "title": "Correct",
+            "type": "integer"
+          },
+          "expected": {
+            "title": "Expected",
+            "type": "integer"
+          },
+          "extra": {
+            "title": "Extra",
+            "type": "integer"
+          },
+          "misplaced": {
+            "title": "Misplaced",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "not_checked": {
+            "title": "Not Checked",
+            "type": "integer"
+          },
+          "position_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Position Pct"
+          },
+          "result": {
+            "enum": [
+              "MATCHED",
+              "MISMATCH",
+              "NEEDS_REVIEW"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "uncertain": {
+            "title": "Uncertain",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result",
+          "expected",
+          "correct",
+          "misplaced",
+          "missing",
+          "extra",
+          "uncertain",
+          "not_checked"
+        ],
+        "title": "PositionHeadline",
+        "type": "object"
+      },
       "PositionNote": {
         "properties": {
           "feature_id": {
@@ -2135,6 +2391,58 @@
           "check"
         ],
         "title": "PositionPatternCheck",
+        "type": "object"
+      },
+      "PositionSurfaceMark": {
+        "description": "A region that stands out from the surface (colour, texture) without a physical wall: not an extra feature.",
+        "properties": {
+          "at_mm": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "At Mm",
+            "type": "array"
+          },
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "size_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Size Mm"
+          }
+        },
+        "required": [
+          "feature_id"
+        ],
+        "title": "PositionSurfaceMark",
         "type": "object"
       },
       "QCVerdict": {
@@ -2375,6 +2683,20 @@
             ],
             "default": null,
             "title": "Mm Per Px"
+          },
+          "scale_conflict": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Set when the capture scale did not fit the drawing (the face is above the A4 sheet, or the part is not to drawing size): the engine aligned at the drawing's own scale; fixed vs fitted px/mm, their difference and both alignments' scores. Absolute size is then not verified.",
+            "title": "Scale Conflict"
           },
           "source": {
             "enum": [

@@ -4,7 +4,8 @@ Every hole and opening the drawing-free finder sees on the part (partvision/phot
 aligned drawing. It is explained, and not reported, when it is
   - at a drawing hole (centre within max(detection tolerance, half the two sizes)), on a concentric ring's
     edge, or the size of a ring at its centre (a counterbore seen as a whole),
-  - inside a plain drawing opening, or about the size of an enclosing one (a recess / step edge),
+  - inside a plain drawing opening, or about the size of an enclosing one (a recess / step edge), or centred on
+    an enclosing opening's edge (a notch drawn in the recess wall),
   - at a place where a drawing feature was measured (a hole shifted by parallax), or
   - outside the drawing outline (background, shadow).
 What is left is UNKNOWN: on the part, but not in the drawing (an extra hole, a slot that should not be there).
@@ -46,10 +47,15 @@ def _explained(f_mm, size_mm, xy_px, model, res, det_mm, px_per_mm, ku, missing=
                 return f"at {f['id']}"
         elif f["kind"] == "opening" and f.get("pts") is not None:
             poly = np.asarray(f["pts"], np.float32).reshape(-1, 1, 2)
-            if cv2.pointPolygonTest(poly, (float(mx), float(my)), True) > -det_mm:
+            dist = cv2.pointPolygonTest(poly, (float(mx), float(my)), True)
+            if dist > -det_mm:
                 lo, hi = ku["enclosing_size_ratio"]
                 if not _encloses(f, model) or lo <= size_mm / max(f["size"], 1e-9) <= hi:
                     return f"inside {f['id']}"
+            # an enclosing opening (a recess) explains its own edge, like a ring: a notch or scallop drawn in the
+            # recess wall shows as a blob centred on that edge. A hole on the recess floor is still a hole.
+            if _encloses(f, model) and abs(dist) <= max(det_mm, 0.5 * size_mm):
+                return f"on the edge of {f['id']}"
     for fid, r in res.items():
         if fid in missing:
             continue
@@ -132,6 +138,32 @@ def surface_anomalies(ctx):
         out.append(dict(x=float(ce[i, 0] / sN), y=float(ce[i, 1] / sN), d=2 * req / sN,
                         contour=(c[:, 0, :] / sN).astype(np.int32)))
     return out
+
+
+def physical_evidence(ctx, u, ref_width_px=None):
+    """Geometric evidence that an unexplained round region is a physical feature (a hole, counterbore, boss) and
+    not a stain, discolouration or texture patch: a wall traced as a circle all the way round (enough rays, small
+    radial scatter) with an edge about as sharp as the photo's own hole walls. Colour or texture alone is no
+    evidence. Returns dict(confirmed, rays_frac, scatter_radii, edge_width_px, reasons). Settings:
+    config drawing_check.unknown_features.physical_evidence."""
+    from ..holefit import edge_width
+    k = _k("unknown_features")["physical_evidence"]
+    r = max(float(u["r_px"]), 1.0)
+    fe = ctx.ray_edge_fit(u["x"], u["y"], k["search_radii"][0] * r, k["search_radii"][1] * r, n=k["rays"],
+                          floor=k["edge_floor_px"])
+    frac = fe["rays"] / k["rays"]
+    scat = fe["std"] / max(fe["r"], 1e-6) if fe["rays"] else None
+    w = edge_width(ctx, fe["x"], fe["y"], fe["r"]) if frac >= k["min_ray_frac"] else None
+    ref = ref_width_px if ref_width_px else k["default_reference_px"]
+    reasons = []
+    if frac < k["min_ray_frac"]:
+        reasons.append(f"no wall traced round it ({fe['rays']}/{k['rays']} rays)")
+    elif scat > k["max_scatter_radii"]:
+        reasons.append(f"its boundary is not round (radial scatter {scat:.2f} radii > {k['max_scatter_radii']:g})")
+    if w is not None and w > k["max_width_ratio"] * ref:
+        reasons.append(f"its edge is soft ({w:.1f} px wide; the photo's hole walls {ref:.1f} px)")
+    return dict(confirmed=not reasons, rays_frac=round(frac, 2), scatter_radii=None if scat is None else round(scat, 3),
+                edge_width_px=None if w is None else round(w, 1), reference_width_px=round(ref, 1), reasons=reasons)
 
 
 def find_unknown(ctx, model, sim, res, missing=(), not_itself=()):

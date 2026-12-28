@@ -114,7 +114,7 @@ def _check_bore(ctx, c, r, k, out):
         out.update(status="MISSING", note=f"no edge and no contrast at the expected place "
                                           f"({abs(core0 - sur0):.0f} gray levels)")
         return out
-    out.update(meas_x=fe["x"], meas_y=fe["y"], meas_r=fe["r"], fit_std=fe["std"], quality_ok=bool(ok))
+    out.update(meas_x=fe["x"], meas_y=fe["y"], meas_r=fe["r"], fit_std=fe["std"], fit_rays=fe.get("rays"), quality_ok=bool(ok))
     if k.get("bore_inner_check", False):
         inner = _bore_narrowed(ctx, fe, k)
         if inner is not None:
@@ -235,7 +235,7 @@ def _measure_spot(ctx, spot, r, k, g5, rings, out):
     h = measure_round_hole(ctx, c[0], c[1], r, -1.0 if core < sur else 1.0, g5)
     if h is not None and lo_s <= h["r"] / r <= hi_s \
             and math.hypot(h["x"] - c[0], h["y"] - c[1]) <= k["max_recentre_radii"] * r:
-        out.update(meas_x=h["x"], meas_y=h["y"], meas_r=h["r"], fit_std=h["fit_std"], quality_ok=h["quality_ok"])
+        out.update(meas_x=h["x"], meas_y=h["y"], meas_r=h["r"], fit_std=h["fit_std"], fit_rays=h.get("rays"), quality_ok=h["quality_ok"])
         if d0 > sh * r:
             out["note"] = f"hole found {d0 / r * 0.5:.1f} diameters from the drawing position"
         return True, c, core, sur
@@ -341,8 +341,56 @@ def check_hole(ctx, f, sim, g5, reach_k=None, exclude=()):
             return out
         out.update(status="MISSING", note="only an irregular mark at the expected place, no round hole or round edge")
         return out
-    out.update(meas_x=h["x"], meas_y=h["y"], meas_r=h["r"], fit_std=h["fit_std"], quality_ok=h["quality_ok"])
+    out.update(meas_x=h["x"], meas_y=h["y"], meas_r=h["r"], fit_std=h["fit_std"], fit_rays=h.get("rays"), quality_ok=h["quality_ok"])
     return out
+
+
+def round_edge_near(ctx, c, r, reach_k, exclude=(), drawn_edges=None):
+    """Evidence against MISSING: is there a clean round edge of the hole's size near the expected place of a hole
+    that check_hole could not measure? A MISSING needs evidence of absence (a plain surface there); a hole whose
+    interior is lit (the background seen through it, light reflected off its far wall) shows no dark spot, and seen
+    at an angle its wall appears only as a crescent -- but its rim still traces as a clean circle. Circles are
+    searched on a grid of start points within reach_k radii; one counts when its wall is traced on most rays, it
+    is round (scatter), of the hole's size, a real edge (_real_round_edge), not at another drawing hole's place and
+    not along a drawn edge (drawn_edges: uint8 mask of the drawing's outline / opening / recess contours in the
+    photo; a recess corner's fillet or the outline traces as a clean arc too).
+    A pin, plug or boss top also has such an edge: this shows that the photo cannot confirm absence, not that the
+    hole is there. Returns dict(x, y, r_radii, distance_radii, rays_frac, scatter_px) of the nearest, or None.
+    Settings: config drawing_check.absence_check."""
+    k, kh = _k("absence_check"), _k("hole_check")
+    n = k["rays"]
+    best = None
+    steps = np.arange(-reach_k, reach_k + 1e-9, k["grid_radii"])
+    for dx in steps:
+        for dy in steps:
+            if math.hypot(dx, dy) > reach_k:
+                continue
+            sx, sy = c[0] + dx * r, c[1] + dy * r
+            if not (0 <= sx < ctx.W and 0 <= sy < ctx.H):
+                continue
+            fe = ctx.ray_edge_fit(sx, sy, k["radius_range"][0] * r, k["radius_range"][1] * r, n=n,
+                                  floor=kh["edge_floor_px"])
+            if fe["rays"] < k["min_ray_frac"] * n or not k["radius_range"][0] <= fe["r"] / r <= k["radius_range"][1] \
+                    or math.hypot(fe["x"] - sx, fe["y"] - sy) > k["max_shift_radii"] * r \
+                    or fe["std"] > max(kh["edge_max_scatter_px"], kh["edge_max_scatter_radii"] * r):
+                continue
+            d = math.hypot(fe["x"] - c[0], fe["y"] - c[1])
+            if d > reach_k * r or (best is not None and d >= best["distance_radii"] * r):
+                continue
+            if any(math.hypot(fe["x"] - ex, fe["y"] - ey) <= er + fe["r"] for ex, ey, er in exclude):
+                continue  # another drawing hole (or overlapping it)
+            if drawn_edges is not None:
+                th = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+                xs = np.clip(np.round(fe["x"] + fe["r"] * np.cos(th)).astype(int), 0, drawn_edges.shape[1] - 1)
+                ys = np.clip(np.round(fe["y"] + fe["r"] * np.sin(th)).astype(int), 0, drawn_edges.shape[0] - 1)
+                if float((drawn_edges[ys, xs] > 0).mean()) > k["max_rim_on_drawn_edge"]:
+                    continue  # its rim runs along a drawn contour: that contour, not a hole
+            if not _real_round_edge(ctx, fe["x"], fe["y"], fe["r"], kh):
+                continue
+            best = dict(x=round(float(fe["x"]), 1), y=round(float(fe["y"]), 1), r_radii=round(fe["r"] / r, 2),
+                        distance_radii=round(d / r, 2), rays_frac=round(fe["rays"] / n, 2),
+                        scatter_px=round(float(fe["std"]), 2))
+    return best
 
 
 def check_opening(ctx, f, sim):

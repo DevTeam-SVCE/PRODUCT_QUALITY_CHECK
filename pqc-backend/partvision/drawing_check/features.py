@@ -13,6 +13,7 @@ import numpy as np
 from ..config import C
 from .checks import check_contour, check_opening
 from .common import CYAN, RED, STATUS_COL, _encloses, _k, _runs
+from .judge import guard_band
 from .report import format_tol
 from .transform import Proj
 
@@ -33,6 +34,9 @@ class FeatureState:
     judge: object           # judge.Judge of this photo
     edge_ref_px: float = None   # the photo's sharp hole wall width (soft-wall check), None when off
     meta: dict = field(default_factory=dict)      # the drawing's part metadata (partmeta.part_meta)
+    capture_ratio: float = None  # fitted / fixed px per mm when a fixed capture scale was overruled for alignment
+    ref: dict = field(default_factory=dict)          # datum.compute: per-feature leave-one-out reference position
+    ref_summary: dict = field(default_factory=dict)  # datum.compute: the reference's summary (consistency, model)
     rows: list = field(default_factory=list)      # table rows (report.COLUMNS), appended by the checks
     results: list = field(default_factory=list)   # result dicts, appended by the checks
 
@@ -56,6 +60,66 @@ def kind_of(ctx, f, model, sim):
     return f["kind"] if f["kind"] in FEATURE_CHECKS else "other"
 
 
+def _reference_position(S, fid, joint_mm, f):
+    """(deviation mm, uncertainty mm, result fields) of a measured feature. With a positional reference
+    (datum.compute) the deviation is from the reference fitted without this feature, and its uncertainty comes from
+    the measurement precision. Without one (too few datums) the alignment residual is all there is, and it does not
+    separate a deviation from the fit: the uncertainty is then at least the tolerance, so only a feature more than
+    twice its tolerance away is decided (misplaced); nothing is passed as correct."""
+    ref = S.ref.get(fid)
+    if ref:
+        return ref["dev_mm"], ref["u_mm"], dict(
+            position_uncertainty_mm=round(ref["u_mm"], 4), position_reference="leave-one-out",
+            alignment_residual_mm=round(joint_mm, 4), reference_datum=bool(ref["datum"]),
+            reference_outlier=bool(ref["outlier"]))
+    u = max(float(S.judge.unc_pos), float(f["pos_tol"]))
+    return joint_mm, u, dict(position_uncertainty_mm=round(u, 4), position_reference="alignment only",
+                             alignment_residual_mm=round(joint_mm, 4))
+
+
+def _unconfirmed_misplacement(S, st, note, dev, u, f, size_verdict):
+    """On a photo whose mapping is not consistent with the measurement precision (datum.compute consistency), a
+    feature beyond its position tolerance is a POSSIBLE misplacement: CAN'T VERIFY, unless its size alone deviates."""
+    rs = S.ref_summary or {}
+    if rs.get("consistent", True) or guard_band(dev, f["pos_tol"], u) != "OUT":
+        return st, note
+    st_size, _ = size_verdict()
+    if st_size == "DEVIATES":
+        return st, note
+    return "CAN'T VERIFY", (f"{dev:.2f} mm from its reference position (limit {f['pos_tol']:.2f} mm), but the photo's "
+                            f"mapping does not fit within its measurement precision (consistency "
+                            f"{rs.get('consistency_ratio')} > {rs.get('max_consistency_ratio')}): possible "
+                            "misplacement, not confirmed")
+
+
+_RANK = {"OK": 0, "CAN'T VERIFY": 1, "UNCERTAIN": 1, "DEVIATES": 2}
+
+
+def _outline_at_capture_scale(S, found_o, otol, ko, verdict):
+    """The outline's size against the capture's fixed scale, when that scale was overruled for the alignment
+    (steps/drawing_check._check_fixed_scale). Positions are then compared at the drawing-fitted scale, which makes
+    any uniform size error invisible; at the capture scale the part is `capture_ratio` x the fitted size. Scaling
+    about the outline's centre moves each edge point by (ratio - 1) x its offset from the centre along the outward
+    normal: that, plus the edge offset already measured, is the edge deviation at the capture scale. It cannot tell
+    an oversized part from a face above the sheet (no part height entered): the note names both."""
+    q = np.asarray(S.q, float)
+    c = q.mean(0)
+    t = np.roll(q, -1, 0) - np.roll(q, 1, 0)
+    n = np.stack([t[:, 1], -t[:, 0]], 1) / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+    if np.mean(np.sum((q - c) * n, 1)) < 0:
+        n = -n  # outward
+    ratio = float(S.capture_ratio)
+    sd = ((ratio - 1) * np.sum((q - c) * n, 1) + ratio * S.off_o) * S.mm
+    if not found_o.any():
+        return None
+    st, _ = verdict(float(np.percentile(np.abs(sd[found_o]), ko["p95_percentile"])), None, dict(tol=otol, pos_tol=otol))
+    med = float(np.median(sd[found_o]))
+    big = "larger" if ratio > 1 else "smaller"
+    return dict(status=st, ratio=round(ratio, 4), median_edge_deviation_mm=round(med, 3),
+                note=f"at the capture's fixed scale the outline is {100 * abs(ratio - 1):.1f}% {big} than drawn (edge "
+                     f"{med:+.2f} mm): the part is off size, or its face is above the sheet (part height not entered)")
+
+
 @feature_check("outline")
 def check_outline_feature(ctx, f, S):
     """The part outline: measured edge along each normal of the drawing outline (+ = part larger than drawing)."""
@@ -70,6 +134,10 @@ def check_outline_feature(ctx, f, S):
         st_o, note_o = verdict(float(np.percentile(np.abs(sd[found_o]), ko["p95_percentile"])), None,
                                dict(tol=otol, pos_tol=otol))
     dim_o = st_o
+    cap = _outline_at_capture_scale(S, found_o, otol, ko, verdict) if S.capture_ratio else None
+    if cap and _RANK.get(cap["status"], 0) > _RANK.get(dim_o, 0):
+        dim_o = st_o = cap["status"]
+        note_o = (note_o + "; " if note_o else "") + cap["note"]
     det_o = bool(found_o.mean() >= ko["min_visible"] and np.median(np.abs(sd[found_o])) <= max(det_pos, ko["detect_min_mm"])) \
         if found_o.any() else False
     st_o = combine(dim_o, det_o)
@@ -81,6 +149,7 @@ def check_outline_feature(ctx, f, S):
                  f"{1 - found_o.mean():.0%} not visible", dim_o, "yes" if det_o else "no"])
     results.append(dict(id="outline", status=st_o, dimension_check=dim_o, detected=det_o, rms_mm=float(np.sqrt(np.mean(sd ** 2))), max_excess_mm=float(sd.max()),
                         max_shortfall_mm=float(sd.min()), fraction_out=float(out_bad.mean()),
+                        **({"at_capture_scale": {k_: v for k_, v in cap.items() if k_ != "note"}} if cap else {}),
                         **_tolerance(dict(tol=otol, pos_tol=otol, tol_source=model["outline"].get("tol_source"),
                                           pos_tol_source=model["outline"].get("tol_source")))))
     ctx.draw("polyline", z=1, points=q.tolist(), color=CYAN, width=1, closed=True)
@@ -137,13 +206,16 @@ def check_hole_feature(ctx, f, S):
     st, note = r.get("status"), r.get("note", "")
     mx = my = md = dpos = dd = ""
     det = None
+    pos = {}
     if "meas_x" in r:
         ls = sim.local_scale(f["cx"], f["cy"])  # px per mm at this hole (varies under perspective)
-        dpos_v = math.hypot(r["meas_x"] - r["exp_x"], r["meas_y"] - r["exp_y"]) / ls
+        joint_v = math.hypot(r["meas_x"] - r["exp_x"], r["meas_y"] - r["exp_y"]) / ls
+        dpos_v, u_pos_f, pos = _reference_position(S, fid, joint_v, f)
         dd_v = 2 * r["meas_r"] / ls - f["d"]
         u_size_f, soft = _soft_wall(r, S.edge_ref_px, ls, unc_size)
         dd_j, chamfer = _chamfered(dd_v, f, S.meta)
-        st, note = verdict(dpos_v, dd_j, f, u_pos=unc_pos, u_size=u_size_f)
+        st, note = verdict(dpos_v, dd_j, f, u_pos=u_pos_f, u_size=u_size_f)
+        st, note = _unconfirmed_misplacement(S, st, note, dpos_v, u_pos_f, f, lambda: verdict(None, dd_j, f, u_size=u_size_f))
         if soft:
             note = (note + "; " if note else "") + soft
         if chamfer:
@@ -157,7 +229,7 @@ def check_hole_feature(ctx, f, S):
         if not r["quality_ok"]:
             st, note = "UNCERTAIN", "weak wall fit; " + note
         det = detected(dpos_v, dd_j, f["d"], fid)
-        parallax = fid in on_recess and isinstance(sim, Proj) and dpos_v > max(det_pos, dsf * f["d"])
+        parallax = fid in on_recess and dpos_v > max(det_pos, dsf * f["d"])
         if parallax:
             # on the recess floor, seen at an angle: its image position is shifted by parallax, so only
             # its size can be checked from this photo
@@ -168,12 +240,15 @@ def check_hole_feature(ctx, f, S):
                 note = (note + "; " if note else "") + chamfer
             note = (note + "; " if note else "") + (f"on the recess/pocket floor (lower than the fitted face): "
                     f"appears {dpos_v:.1f} mm from the drawing position because the photo is taken at an angle "
-                    "(parallax); position not checkable from this photo, size checked")
+                    "(parallax); position not checkable from this photo, size checked"
+                    + ("" if isinstance(sim, Proj) else " (the similarity fit does not model the view angle)"))
         mxy = sim.inverse([[r["meas_x"], r["meas_y"]]])[0]
         mx, my, md = f"{mxy[0]:.3f}", f"{mxy[1]:.3f}", f"{2 * r['meas_r'] / ls:.3f}"
         dpos, dd = f"{dpos_v:.3f}", f"{dd_v:+.3f}"
     dim = st
     st = combine(dim, det)
+    if r.get("presence") == "cannot_decide":
+        st = dim = "UNCERTAIN"  # neither found nor shown absent (steps/drawing_check._absence_evidence)
     par = "meas_x" in r and "parallax" in note
     if par:
         st = "DETECTED"
@@ -193,10 +268,13 @@ def check_hole_feature(ctx, f, S):
     rows.append([fid, "pin/boss? (round edge)" if r.get("seen") == "round edge" else "hole", f["rank"], f"{f['cx']:.3f}", f"{f['cy']:.3f}", f"{f['d']:.3f}", mx, my, md,
                  dpos, dd, format_tol(f['tol'], f['pos_tol']), st, note, dim,
                  "" if det is None else ("yes" if det else "no")])
-    results.append(dict(id=fid, kind="hole", status=st, dimension_check=dim, detected=det, nominal=dict(x=f["cx"], y=f["cy"], d=f["d"]),
+    presence = r.get("presence") or ("found" if "meas_x" in r else ("missing" if st == "MISSING" else None))
+    results.append(dict(id=fid, kind="hole", status=st, dimension_check=dim, detected=det, presence=presence,
+                        **({"absence_check": r["absence_check"]} if r.get("absence_check") else {}),
+                        nominal=dict(x=f["cx"], y=f["cy"], d=f["d"]),
                         measured=dict(x=float(mx), y=float(my), size=float(md)) if md else None,
                         position_dev_mm=float(dpos) if dpos else None, diameter_dev_mm=float(dd) if dd else None,
-                        note=note, **_tolerance(f)))
+                        note=note, **pos, **_tolerance(f)))
 
 
 @feature_check("contour")
@@ -257,10 +335,11 @@ def check_opening_feature(ctx, f, S):
     mx = my = mL = dpos = ""
     det = None
     size_only = False
+    pos = {}
     if "meas_x" in r:
         c_exp = sim(np.array([[f["cx"], f["cy"]]]))[0]
         ls = sim.local_scale(f["cx"], f["cy"])
-        dpos_v = math.hypot(r["meas_x"] - c_exp[0], r["meas_y"] - c_exp[1]) / ls
+        dpos_v, u_ref, pos = _reference_position(S, fid, math.hypot(r["meas_x"] - c_exp[0], r["meas_y"] - c_exp[1]) / ls, f)
         dL, dW = (r["meas_L"] / ls - f["length"]), (r["meas_W"] / ls - f["width"])
         # the 4-edge fit's own scatter bounds how well the size is known (a weak fit on a double edge): the guard
         # band never uses less than it, so a borderline size on a weak fit stays CAN'T VERIFY
@@ -271,7 +350,11 @@ def check_opening_feature(ctx, f, S):
             dpos_v <= _k("opening_check")["size_only_max_offset"] * min(f["length"], f["width"])
         st, note = verdict(dpos_v, max(dL, dW, key=abs), f,
                            extra_bad=r["iou"] < _k("opening_check")["ok_min_iou"] and not size_only,
-                           u_pos=max(S.judge.unc_edge, u_fit), u_size=max(S.judge.unc_edge, u_fit))
+                           u_pos=max(u_ref, u_fit), u_size=max(S.judge.unc_edge, u_fit))
+        if r["iou"] >= _k("opening_check")["ok_min_iou"] or size_only:
+            st, note = _unconfirmed_misplacement(
+                S, st, note, dpos_v, max(u_ref, u_fit), f,
+                lambda: verdict(None, max(dL, dW, key=abs), f, u_size=max(S.judge.unc_edge, u_fit)))
         det = r["iou"] >= _k("opening_check")["detected_min_iou"] \
             and detected(dpos_v, max(dL, dW, key=abs), min(f["length"], f["width"]))
         note = (note + "; " if note else "") + f"overlap with drawing {r['iou']:.0%}; L {dL:+.2f} W {dW:+.2f} mm" \
@@ -309,7 +392,7 @@ def check_opening_feature(ctx, f, S):
                         nominal=dict(x=f["cx"], y=f["cy"], length=f["length"], width=f["width"]),
                         measured=dict(x=float(mx), y=float(my), size=None, length=r["meas_L"] / ls,
                                       width=r["meas_W"] / ls) if mx else None,
-                        size_only=bool(size_only and mx), **extra, **_tolerance(f)))
+                        size_only=bool(size_only and mx), **extra, **(pos if mx else {}), **_tolerance(f)))
 
 
 @feature_check("other")

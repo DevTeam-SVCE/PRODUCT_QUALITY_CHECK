@@ -9,3 +9,6 @@ dist/
 
 # dataset run outputs (partvision/dataset.py)
 pqc-backend/dataset_results/
+
+# local dataset images (personal / WhatsApp copies; not part of the repository)
+pqc-backend/inputs/

@@ -98,7 +98,7 @@ class NewProductFlow(LibraryApiCase):
         self.assertEqual(Path(ident["drawing"]).name, "bracket-7__pz.dxf")
 
         good = self.inspect(photo, dxf)
-        self.assertEqual(good["result"], "PERFECT", good["reasons"])
+        self.assertEqual(good["result"], "MATCHED", good["reasons"])
         self.assertEqual((good["totals"]["expected"], good["totals"]["correct"]), (len(HOLES), len(HOLES)))
 
         # the same product with one hole drilled 2 mm off: identified, and the moved hole is named

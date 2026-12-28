@@ -25,6 +25,8 @@ class PositionCounts(BaseModel):
     uncertain: int
     wrong_size: int
     extra: int = 0
+    cannot_decide: int = Field(default=0, description="Holes neither found nor shown absent (hole-scale structure at "
+                                                      "their place): counted in not_checked, never missing.")
     detection_pct: float | None = None
     position_pct: float | None = None
 
@@ -50,31 +52,93 @@ class PositionExtra(BaseModel):
     at_mm: list[float | None] = Field(default_factory=list)
 
 
+class PositionSurfaceMark(BaseModel):
+    """A region that stands out from the surface (colour, texture) without a physical wall: not an extra feature."""
+
+    feature_id: str
+    size_mm: float | None = None
+    at_mm: list[float | None] = Field(default_factory=list)
+    reason: str | None = None
+
+
 class PositionPatternCheck(BaseModel):
     check: str
     status: str | None = None
     note: str = ""
 
 
+class PositionFeature(BaseModel):
+    """One expected feature's positional class (each expected feature exactly once)."""
+
+    feature_id: str
+    kind: str
+    position: Literal["correct", "misplaced", "uncertain", "missing", "not_checked"]
+    presence: Literal["found", "missing", "cannot_decide"] | None = Field(
+        default=None, description="found (measured), missing (searched and the place is plain: evidence of absence) "
+                                  "or cannot_decide (not measurable, not shown absent); null when not searched or on "
+                                  "older rules.")
+    deviation_mm: float | None = None
+    limit_mm: float | None = None
+    uncertainty_mm: float | None = None
+    reason: str | None = None
+
+
+PositionResult = Literal["MATCHED", "MISMATCH", "NEEDS_REVIEW"]
+LEGACY_POSITION_RESULT = {"PERFECT": "MATCHED", "INCONCLUSIVE": "NEEDS_REVIEW"}
+
+
 class PositionCheck(BaseModel):
-    """Feature presence and positional verification (partvision/positional.py), computed by the backend:
-    PERFECT (all found, all verified in position, nothing extra, pattern checks agree, trusted comparison),
-    MISMATCH (a missing, misplaced, grossly wrong-size or extra feature, or an off pattern, on a trusted comparison)
-    or INCONCLUSIVE (the photo cannot decide). It does not replace the QC verdict."""
+    """Feature presence and positional verification (partvision/positional.py), computed by the backend: the
+    primary inspection result. MATCHED (all found and verified in position, nothing extra, pattern checks agree,
+    trusted comparison), MISMATCH (a confirmed missing, misplaced, grossly wrong-size or extra feature, or an off
+    pattern) or NEEDS_REVIEW (the photo cannot decide; a possible defect is never a confirmed MISMATCH).
+    Inspections stored before rule 2026-12-28 said PERFECT / INCONCLUSIVE: mapped to MATCHED / NEEDS_REVIEW on read
+    (legacy_result keeps the stored word). It does not replace the QC verdict."""
 
     rule_version: str
-    result: Literal["PERFECT", "MISMATCH", "INCONCLUSIVE"]
+    result: PositionResult
+    legacy_result: str | None = Field(default=None, description="The stored result word of an older rule, if mapped.")
     trusted_comparison: bool
+    confirmed: bool | None = Field(default=None, description="True when the result is decided on a trusted "
+                                                             "comparison (MATCHED or MISMATCH); null on older rules.")
+    affected_features: list[str] = Field(default_factory=list)
+    features: list[PositionFeature] = Field(default_factory=list)
+    reference: dict[str, Any] | None = Field(default=None, description="Positional reference: model, datums, "
+                                                                       "consistency of the photo's mapping.")
     by_kind: dict[str, PositionCounts]
     totals: PositionCounts
     defects: list[PositionDefect] = Field(default_factory=list)
     uncertain: list[PositionNote] = Field(default_factory=list)
     not_checked: list[PositionNote] = Field(default_factory=list)
     extras: list[PositionExtra] = Field(default_factory=list)
+    surface_marks: list[PositionSurfaceMark] = Field(default_factory=list)
+    capture_quality: dict[str, Any] | None = Field(
+        default=None, description="How the photo's geometry limits the comparison (mapping model, consistency, "
+                                  "face-height scale conflict, parallax features, undecided presence) with "
+                                  "operator warnings; null on older rules.")
     pattern_checks: list[PositionPatternCheck] = Field(default_factory=list)
     summary: str | None = None
     reasons: list[str] = Field(default_factory=list)
     basis: str | None = None
+
+    @field_validator("result", mode="before")
+    @classmethod
+    def _legacy(cls, v):
+        return LEGACY_POSITION_RESULT.get(v, v)
+
+
+class PositionHeadline(BaseModel):
+    """The positional result shown in the history list (same values as verdict.position_check)."""
+
+    result: PositionResult
+    position_pct: float | None = None
+    expected: int
+    correct: int
+    misplaced: int
+    missing: int
+    extra: int
+    uncertain: int
+    not_checked: int
 
 
 class QCVerdict(BaseModel):
@@ -128,6 +192,11 @@ class ScaleInfo(BaseModel):
     capture: dict[str, Any] | None = None
     engine_scale_from: str | None = None
     drawing_alignment_px_per_mm: float | None = None
+    scale_conflict: dict[str, Any] | None = Field(
+        default=None, description="Set when the capture scale did not fit the drawing (the face is above the A4 "
+                                  "sheet, or the part is not to drawing size): the engine aligned at the drawing's own "
+                                  "scale; fixed vs fitted px/mm, their difference and both alignments' scores. "
+                                  "Absolute size is then not verified.")
     units: ScaleUnits | None = None
     measurement_basis: MeasurementBasis | None = None
 
@@ -244,6 +313,9 @@ class InspectionHistoryItem(BaseModel):
     started_at: AwareDatetime | None = None
     completed_at: AwareDatetime | None = None
     summary: dict[str, Any] | None = None
+    position: PositionHeadline | None = Field(
+        default=None, description="Positional result (verdict.position_check); null for photo-only inspections and "
+                                  "inspections stored before it existed.")
 
 
 class InspectionHistoryResponse(BaseModel):

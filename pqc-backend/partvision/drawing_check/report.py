@@ -85,7 +85,10 @@ def report(ctx, path, model, sim, reg, rows, results, q, out, judge, fixed):
                  "a damaged part, or the outline was not separated cleanly (reflections). Check the image.")
     if sim.mirror:
         ctx.note("The photo matches the MIRROR image of the drawing view: it probably shows the other face.")
-    if not fixed:
+    if not fixed and (reg.get("fixed_scale_check") or {}).get("used") == "fitted":
+        ctx.note("Positions were compared at the drawing's fitted scale; the outline size was judged at the capture's "
+                 "fixed scale (see the outline row and the scale-conflict warning).")
+    elif not fixed:
         ctx.note("Scale comes from fitting the drawing, so a part that is uniformly too big or too small cannot be "
                  "detected. For absolute size, calibrate the camera once and pass --mm-per-px.")
     n_cv = counts.get("CAN'T VERIFY", 0)

@@ -273,6 +273,8 @@ DEFAULTS = {
             "min_median_over_threshold": 1.25,
             "min_inner_frac": 0.015,
             "core_max_from_extreme": 0.2,
+            "weak_core_wall_fit": True,         # a surface region whose interior is above that (a through-hole seen
+                                                # obliquely shows its grey wall) counts only on a clean wall fit
             "min_solidity": 0.75,
             "same_hole_diameters": 0.5,
         },
@@ -345,6 +347,18 @@ DEFAULTS = {
             "ring_radii": [1.3, 2.0],
             "sectors": 8,
             "margin_gray": 12,              # a sector counts when it differs from the core by this much
+        },
+        "absence_check": {  # checks.round_edge_near: a hole check found nothing measurable -- MISSING needs a
+                            # plain place; a clean round edge of the hole's size there makes it CAN'T DECIDE.
+                            # Measured 2026-12-28 on the tablet captures: H17 (lit interior) traces at 85-100 % of the
+                            # rays, scatter 0.4-0.65 px; 0 of 53 plain-face control points gave such a circle.
+            "rays": 120,
+            "grid_radii": 0.5,              # start points every this x the hole radius ...
+            "max_shift_radii": 0.5,         # ... a circle found from one may lie this far from it
+            "radius_range": [0.75, 1.25],   # x the hole's radius
+            "min_ray_frac": 0.8,            # wall traced on at least this share of the rays
+            "max_rim_on_drawn_edge": 0.25,  # a circle with more of its rim on a drawn contour is that contour
+            "drawn_edge_px": [2.0, 0.2],    # drawn contours rasterised max(px, x hole radius) wide each side
         },
         "hole_search": {  # round spots near the expected place of a drawing hole
             "reach_radii": 2.5,             # searched within this many hole radii (= 1.25 diameters)
@@ -436,6 +450,18 @@ DEFAULTS = {
                                                          #   scratch, machining mark or stain (ragged)
                 "min_size_mm": 3.0,         # smaller ones are dirt, glints and rust spots, not features
             },
+            "physical_evidence": {  # unknown.physical_evidence: a "surface feature" (gradient-energy blob, the only
+                # extra without a geometric test of its own: hole-finder spots are dark, round and enclosed; rings are
+                # fitted) counts as an extra only with a wall as clean as a typical sharp hole of the same photo.
+                # Measured 2026-12-28 on 196 real holes of 13 photos: edge width / photo reference median 1.09
+                # (p90 1.51), radial scatter p95 0.076 radii; rust stain (tablet ac8adaa8) scatter 0.06-0.16 radii,
+                # width 4.8-5.0 px vs 3.2 px (1.5-1.56), wall traced on 85-100 % of the rays.
+                "rays": 120, "search_radii": [0.6, 1.4], "edge_floor_px": 0.7,
+                "min_ray_frac": 0.9,        # wall traced on at least this share of the rays
+                "max_scatter_radii": 0.05,  # boundary round within this (x its radius)
+                "max_width_ratio": 1.3,     # edge no wider than this x the photo's sharp wall width ...
+                "default_reference_px": 3.0,  # ... (its holes' 25th percentile; this without 3 measured holes)
+            },
         },
         "soft_edge": {  # a hole whose wall is much wider than the photo's sharp walls (chamfer, rounded edge,
                         # soft shadow): its size is uncertain by the extra width, so it is not judged OK/DEVIATES
@@ -512,6 +538,21 @@ DEFAULTS = {
             "min_fit_points": 10, "min_datums": 3,
             "edge_score_weight": 0.3,
         },
+        "assign": {  # drawing_check/assign.py: one-to-one assignment of drawing holes to detected holes
+            "ambiguity_ratio": 1.5,         # a MISSING hole is paired with an extra only when no other admissible
+                                            #   pairing of either costs less than this x the chosen one
+        },
+        "position_reference": {  # drawing_check/datum.py: leave-one-out positional reference and its uncertainty
+            "centre_floor_px": 0.25,        # per-axis floor of a measured centre (sub-pixel localisation, lighting
+                                            #   asymmetry); the best real capture fits 18 hole centres to 0.19 px rms
+                                            #   including every error, so the measurement part is not larger
+            "unmeasured_centre_px": 1.0,    # a centre located from a dark spot only (no wall fit)
+            "coverage_k": 2.0,              # expanded uncertainty u = k x combined standard uncertainty (GUM, k=2)
+            "max_consistency_ratio": 3.0,   # median |dev|/sigma of the datums over its 2-D normal value above this:
+                                            #   the mapping does not fit within the measurement precision, so a
+                                            #   misplacement is reported as possible, not confirmed
+            "gn_iters": 8,
+        },
         "perspective": {
             "rounds": 4,
             "min_holes": 6,
@@ -529,6 +570,10 @@ DEFAULTS = {
             "mirror_tie": 0.98,             # a mirrored fit must beat the as-drawn one by more than this ratio
             "ambiguous": [0.9, 0.98],       # runner-up within this ratio: warn
             "scale_mismatch_warn": 0.03,    # holes vs outline scale apart by more: warn
+            # A fixed (capture) scale is valid on the A4 sheet's plane; a face above it looks larger by Z/(Z-h).
+            # The drawing is also aligned at its own fitted scale; that alignment replaces the fixed-scale one only
+            # when the two scales differ by more than hole_pairs.fixed_scale_tol AND it scores this much higher.
+            "fixed_scale_conflict_gain": 0.10,
         },
         "outline_check": {
             "p95_percentile": 95,

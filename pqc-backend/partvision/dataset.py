@@ -248,7 +248,7 @@ def inspect_one(root, rel, labels, models, data_dir):
     photo = os.path.join(root, rel)
     t0 = time.monotonic()
     before = sha256(photo)
-    out = {"file": rel, "sha256": before, "labels": labels}
+    out = {"file": rel, "sha256": before, "labels": labels, "image": image_record(photo)}
     try:
         m = matching.match(photo, models, log=lambda *a, **k: None)
         runner = m.runner_up
@@ -263,15 +263,16 @@ def inspect_one(root, rel, labels, models, data_dir):
                                 for c in m.candidates]}
         ident["product_model"] = product_of(ident["name"]) if ident["name"] else None
         stem = os.path.splitext(rel.replace(os.sep, "__"))[0]
+        written = {}
         if m.winner is None:
             rep = api.inspect(photo)
-            rep.write(data_dir, name=stem + "_analysis")
+            written = rep.write(data_dir, name=stem + "_analysis")
             verdict = qc.evaluate(rep.data, has_drawing=False, scale={"source": "none"})
             report = rep.data
         else:
             from .batch import qc_verdict
             verdict = qc_verdict(m, m.winner)
-            m.winner.report.write(data_dir, name=stem + "_drawing_check")
+            written = m.winner.report.write(data_dir, name=stem + "_drawing_check")
             report = m.winner.report.data
         out.update(identification=ident["status"], drawing=ident["name"], product_model=ident["product_model"],
                    identification_detail=ident, verdict=verdict["verdict"], reasons=verdict["reasons"],
@@ -279,7 +280,11 @@ def inspect_one(root, rel, labels, models, data_dir):
                    status_counts=((report.get("drawing") or {}).get("status_counts")),
                    comparison_doubts=verdict.get("comparison_doubts"),
                    scale_source=(report.get("qc_scale") or {}).get("source") if m.winner else "none",
-                   evidence=sorted(evidence(report, ident)))
+                   evidence=sorted(evidence(report, ident)),
+                   position=position_record(verdict.get("position_check")),
+                   capture=capture_record(report),
+                   warnings=list(report.get("warnings") or []),
+                   outputs={k: os.path.relpath(v, os.path.dirname(data_dir)) for k, v in (written or {}).items() if v})
     except Exception as exc:  # noqa: BLE001 - one bad image must not stop the run
         out.update(identification=None, verdict="FAILED", error=f"{type(exc).__name__}: {exc}"[:300], evidence=[])
     after = sha256(photo)
@@ -288,6 +293,118 @@ def inspect_one(root, rel, labels, models, data_dir):
     out["seconds"] = round(time.monotonic() - t0, 2)
     out["comparison"] = compare(labels, out)
     return out
+
+
+def image_record(photo):
+    """Size on disk and pixel dimensions of an input image (read only)."""
+    import cv2
+    im = cv2.imread(photo, cv2.IMREAD_UNCHANGED)
+    return {"bytes": os.path.getsize(photo), "width": None if im is None else int(im.shape[1]),
+            "height": None if im is None else int(im.shape[0])}
+
+
+def position_record(pc):
+    """The positional result (partvision/positional.py) of one image: counts, percentage and the affected features."""
+    if not isinstance(pc, dict):
+        return None
+    t = pc.get("totals") or {}
+    feats = pc.get("features") or []
+    return {"result": pc.get("result"), "trusted": pc.get("trusted_comparison"), "confirmed": pc.get("confirmed"),
+            **{k: t.get(k) for k in ("expected", "detected", "correct", "misplaced", "missing", "extra", "uncertain",
+                                      "not_checked", "wrong_size", "cannot_decide", "position_pct",
+                                      "detection_pct")},
+            "presence": t.get("presence"),
+            "affected": [{k: f.get(k) for k in ("feature_id", "kind", "position", "presence", "deviation_mm",
+                                                 "limit_mm", "uncertainty_mm", "reason")}
+                         for f in feats if f.get("position") != "correct"],
+            "extras": pc.get("extras") or [], "surface_marks": pc.get("surface_marks") or [],
+            "pattern_checks": [{"check": p.get("check"), "status": p.get("status")} for p in pc.get("pattern_checks") or []],
+            "reference": pc.get("reference"), "capture_quality": pc.get("capture_quality"),
+            "reasons": pc.get("reasons") or []}
+
+
+def capture_record(rep):
+    """How the photo was mapped onto the drawing: model, mirror, consistency, scale conflict, capture geometry."""
+    reg = ((rep or {}).get("drawing") or {}).get("registration") or {}
+    T = reg.get("transform_px_from_mm") or {}
+    chk = reg.get("fixed_scale_check") or {}
+    pr = reg.get("position_reference") or {}
+    return {"model": None if not T else ("homography" if "H" in T else "similarity"), "mirror": reg.get("mirror"),
+            "alignment_ambiguous": reg.get("alignment_ambiguous"), "hole_agreement": reg.get("hole_agreement"),
+            "px_per_mm": reg.get("px_per_mm"), "outline_alignment": reg.get("outline_alignment"),
+            "consistency_ratio": pr.get("consistency_ratio"), "consistent": pr.get("consistent"),
+            "scale_conflict_pct": chk.get("fitted_vs_fixed_pct") if chk.get("used") == "fitted" else None,
+            "geometry": reg.get("capture_geometry")}
+
+
+POSITIONAL_COLUMNS = ["file", "width", "height", "bytes", "sha256", "drawing", "product_model", "qc_verdict",
+                      "position_result", "expected", "detected", "correct", "misplaced", "missing", "extra",
+                      "uncertain", "cannot_decide", "not_checked", "position_pct", "surface_marks", "alignment_model",
+                      "consistency_ratio", "scale_conflict_pct", "affected_features", "warnings", "annotated_image",
+                      "report_json"]
+
+
+def write_positional_csv(path, results):
+    """One row per image: the positional counts (cannot_decide: holes neither found nor shown absent, a part of
+    not_checked), the mapping and the affected features."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(POSITIONAL_COLUMNS)
+        for r in results:
+            p, cap, im = r.get("position") or {}, r.get("capture") or {}, r.get("image") or {}
+            aff = p.get("affected") or []
+            cd = p.get("cannot_decide")
+            if cd is None and p:
+                cd = sum(a.get("presence") == "cannot_decide" for a in aff)
+            w.writerow([r["file"], im.get("width"), im.get("height"), im.get("bytes"), r["sha256"], r.get("drawing"),
+                        (r.get("product_model") or {}).get("model"), r.get("verdict"), p.get("result"),
+                        p.get("expected"), p.get("detected"), p.get("correct"), p.get("misplaced"), p.get("missing"),
+                        p.get("extra"), p.get("uncertain"), cd, p.get("not_checked"), p.get("position_pct"),
+                        ";".join(m.get("feature_id") or "" for m in p.get("surface_marks") or []),
+                        cap.get("model"), cap.get("consistency_ratio"), cap.get("scale_conflict_pct"),
+                        "; ".join(f"{a['feature_id']}={a['position']}"
+                                  + ("/cannot_decide" if a.get("presence") == "cannot_decide" else "") for a in aff),
+                        " | ".join(r.get("warnings") or []), (r.get("outputs") or {}).get("image"),
+                        (r.get("outputs") or {}).get("json")])
+
+
+def positional_overview(results):
+    """Aggregate of the positional results: failures, feature kinds most often missed, candidate false findings on
+    parts labelled defect-free, images whose geometry or positioning is unreliable."""
+    ok = [r for r in results if r.get("verdict") != "FAILED"]
+    missed, false_missing, false_extra, false_misplaced, geometry, unreliable = {}, [], [], [], [], []
+    for r in ok:
+        pos = r.get("position") or {}
+        clean = "none" in split_defects((r.get("labels") or {}).get("expected_defects"))
+        for f in pos.get("affected") or []:
+            if f.get("position") == "missing":
+                missed[f.get("kind")] = missed.get(f.get("kind"), 0) + 1
+                if clean:
+                    false_missing.append((r["file"], f["feature_id"]))
+            if f.get("position") == "misplaced" and clean:
+                false_misplaced.append((r["file"], f["feature_id"], f.get("deviation_mm")))
+        if clean:
+            false_extra += [(r["file"], e.get("feature_id"), e.get("size_mm")) for e in pos.get("extras") or []]
+        cap = r.get("capture") or {}
+        flags = [w for w in r.get("warnings") or [] if any(t in w.lower() for t in (
+            "angle", "perspective", "parallax", "glare", "reflection", "light", "shadow", "blur", "different heights",
+            "one flat mapping", "scale conflict"))]
+        if flags or (cap.get("geometry") or {}).get("assessment") not in (None, "good"):
+            geometry.append({"file": r["file"], "model": cap.get("model"),
+                             "assessment": (cap.get("geometry") or {}).get("assessment"), "warnings": flags})
+        if pos and (pos.get("trusted") is False or cap.get("consistent") is False):
+            unreliable.append({"file": r["file"], "trusted": pos.get("trusted"), "consistent": cap.get("consistent"),
+                               "consistency_ratio": cap.get("consistency_ratio")})
+    by_sha = {}
+    for r in results:
+        by_sha.setdefault(r.get("sha256"), []).append(r["file"])
+    return {"images": len(results), "processed": len(ok), "failed": len(results) - len(ok),
+            "duplicates": [v for v in by_sha.values() if len(v) > 1],
+            "positional_results": {k: sum((r.get("position") or {}).get("result") == k for r in ok)
+                                   for k in ("MATCHED", "MISMATCH", "NEEDS_REVIEW")},
+            "missed_feature_kinds": missed, "false_missing_candidates": false_missing,
+            "false_extra_candidates": false_extra, "false_misplaced_candidates": false_misplaced,
+            "geometry_or_lighting_affected": geometry, "unreliable_positioning": unreliable}
 
 
 # ----------------------------------------------------------------------------------------- summary
@@ -418,6 +535,13 @@ def run(root, out, *, drawings=None, template=False, log=print):
                         r.get("identification"), r.get("drawing"), (r.get("product_model") or {}).get("model"),
                         r.get("verdict"), ";".join(r.get("evidence") or []), c.get("model_correct"),
                         c.get("face_correct"), c.get("verdict_correct"), r.get("error")])
+    overview = positional_overview(results)
+    with open(os.path.join(out, "positional_overview.json"), "w") as f:
+        json.dump(overview, f, indent=1, default=str)
+    write_positional_csv(os.path.join(out, "positional.csv"), results)
+    doc["positional_overview"] = overview
+    with open(os.path.join(out, "results.json"), "w") as f:
+        json.dump(doc, f, indent=1, default=str)
     text = summary_text(summary, results, unsupported, problems)
     with open(os.path.join(out, "summary.txt"), "w") as f:
         f.write(text)

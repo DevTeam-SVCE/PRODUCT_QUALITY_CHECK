@@ -33,7 +33,8 @@ SOURCES = {}
 
 
 def source(name):
-    """Register fn(ctx, k) -> [(contour, label)] as a candidate source for the holes step."""
+    """Register fn(ctx, k) -> [(contour, label)] as a candidate source for the holes step. An item may carry a
+    third element, a fit method ("wall fit"): that candidate counts only when it is measured by that method."""
     def deco(fn):
         SOURCES[name] = fn
         return fn
@@ -255,9 +256,15 @@ def _surface_search(ctx, k, window_frac, min_core_below_median):
             continue  # thinner than this fraction of the part radius across: a scratch or edge line
         core = g[y_:y_ + h_, x_:x_ + w_][dt >= k["core_depth"] * rin]
         sign = 1.0 if pol_opt == "dark" else -1.0
+        weak_core = False
         if min_core_below_median is None:
             if (np.median(core) - black) * sign > k["core_max_from_extreme"] * spread:
-                continue  # interior not hole-dark (a stain or shadow); darker than the darkest surface is fine
+                if not k["weak_core_wall_fit"]:
+                    continue  # interior not hole-dark (a stain or shadow); darker than the darkest surface is fine
+                # A through-hole seen obliquely shows its lit wall, not the dark backdrop: its interior is grey.
+                # A stain or shadow can be grey too, so such a region counts only if it measures as a hole:
+                # a clean circular wall (holes() checks it, see SOURCES' optional third element).
+                weak_core = True
         elif (np.percentile(vals, 50) - np.median(core)) * sign < min_core_below_median * spread:
             continue  # interior not clearly darker than the part's typical surface
         cc, _ = cv2.findContours(np.pad(comp, 1), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
@@ -267,7 +274,7 @@ def _surface_search(ctx, k, window_frac, min_core_below_median):
         c = (c / sN).astype(np.int32)
         if cv2.contourArea(c) and cv2.contourArea(c) / max(cv2.contourArea(cv2.convexHull(c)), 1) < k["min_solidity"]:
             continue  # ragged outline: rust or texture
-        out.append((c, label))
+        out.append((c, label, "wall fit") if weak_core else (c, label))
     if min_core_below_median is None:
         ctx.data["surface_hole_threshold"] = dict(threshold=thr, spread=spread, polarity=pol_opt)
     return out
@@ -324,21 +331,26 @@ def holes(ctx):
     k = C["analysis"]["holes"]
     if is_round(ctx) and not ctx.results.get("bolt_circle", {}).get("ok"):
         ctx.warn("Round part without a bolt circle: also ran the generic hole finder.")
-    cands, unfitted = [], 0
+    cands, unfitted, weak = [], 0, 0
     for name in ctx.opt_get("hole_sources") or k["sources"]:
         if name not in SOURCES:
             raise SystemExit(f"unknown hole source '{name}'. Available: {', '.join(sorted(SOURCES))}")
         need_fit = isinstance(k.get(name), dict) and k[name].get("require_fit")
-        for c, label in SOURCES[name](ctx, k):
+        for c, label, *must in SOURCES[name](ctx, k):
             r = _describe(ctx, c, label)
             if r and need_fit and r[0]["fit"] is None:
                 unfitted += 1  # this source's regions count only when they measure as a clean circle/rectangle
+                continue
+            if r and must and (r[0]["fit"] or {}).get("method") != must[0]:
+                weak += 1  # a grey-cored surface region that does not measure as a hole wall: stain or shadow
                 continue
             if r:
                 cands.append(r)
     found = _resolve(ctx, cands, k)
     if unfitted:
         ctx.data.setdefault("edge_regions", {})["not_fitted"] = unfitted
+    if weak:
+        ctx.data["surface_grey_core_not_fitted"] = weak
 
     # number in reading order along the part's own axes (u along the long side)
     med = np.median([h["eq_d"] for h, _ in found]) if found else 1

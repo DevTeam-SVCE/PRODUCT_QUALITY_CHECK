@@ -38,7 +38,7 @@ class PositionRules(unittest.TestCase):
     def test_all_found_and_in_place_is_perfect_with_percentages(self):
         s = P.summarise(report([hole(f"H{i}", 0.05) for i in range(19)] +
                                [dict(id="SPACING", kind="pattern", status="OK")]), trusted=True)
-        self.assertEqual(s["result"], P.PERFECT)
+        self.assertEqual(s["result"], P.MATCHED)
         h = s["by_kind"]["hole"]
         self.assertEqual((h["expected"], h["detected"], h["correct"], h["misplaced"], h["missing"]), (19, 19, 19, 0, 0))
         self.assertEqual((h["detection_pct"], h["position_pct"]), (100.0, 100.0))
@@ -66,7 +66,7 @@ class PositionRules(unittest.TestCase):
     def test_position_is_judged_separately_from_size(self):
         # the engine's status says DEVIATES (size), but the hole is in place and within the detection size
         s = P.summarise(report([hole("H1", 0.05, status="DETECTED", diameter_dev_mm=0.9)]), trusted=True)
-        self.assertEqual(s["result"], P.PERFECT)
+        self.assertEqual(s["result"], P.MATCHED)
         # far outside the detection size tolerance: a gross size difference is a mismatch
         r = hole("H1", 0.05, status="DEVIATES", diameter_dev_mm=-9.0)
         r["detected"] = False
@@ -75,7 +75,7 @@ class PositionRules(unittest.TestCase):
 
     def test_a_position_within_the_photo_uncertainty_is_inconclusive_never_perfect(self):
         s = P.summarise(report([hole("H1", 0.05), hole("H2", 0.45)]), trusted=True)
-        self.assertEqual(s["result"], P.INCONCLUSIVE)
+        self.assertEqual(s["result"], P.NEEDS_REVIEW)
         self.assertEqual((s["totals"]["correct"], s["totals"]["uncertain"], s["totals"]["position_pct"]), (1, 1, 50.0))
         self.assertIn("H2", s["uncertain"][0]["feature_id"])
 
@@ -84,14 +84,14 @@ class PositionRules(unittest.TestCase):
         bad = report([hole("H1", 0.0), dict(id="H2", kind="hole", status="MISSING", pos_tol_mm=0.5)])
         for rep in (clean, bad):
             s = P.summarise(rep, trusted=False, doubts=["the photo matches the MIRROR image of the drawing"])
-            self.assertEqual(s["result"], P.INCONCLUSIVE)
+            self.assertEqual(s["result"], P.NEEDS_REVIEW)
             self.assertTrue(any("MIRROR" in r for r in s["reasons"]))
         self.assertIn("possible mismatch", P.summarise(bad, trusted=False)["reasons"][0])
 
     def test_features_out_of_view_give_no_percentages(self):
         s = P.summarise(report([hole("H1", 0.0), dict(id="H2", kind="hole", status="NOT MEASURED", pos_tol_mm=0.5)]),
                         trusted=True)
-        self.assertEqual(s["result"], P.INCONCLUSIVE)
+        self.assertEqual(s["result"], P.NEEDS_REVIEW)
         self.assertIsNone(s["totals"]["detection_pct"])
         self.assertIsNone(s["totals"]["position_pct"])
         self.assertEqual(s["totals"]["not_checked"], 1)
@@ -100,14 +100,14 @@ class PositionRules(unittest.TestCase):
         s = P.summarise(report([hole("H1", 0.0), hole("H2", 1.4, status="DETECTED",
                                                       note="... (parallax); position not checkable from this photo"),
                                 dict(id="PATTERN", kind="pattern", status="OK")]), trusted=True)
-        self.assertEqual((s["result"], s["totals"]["uncertain"]), (P.INCONCLUSIVE, 1))
+        self.assertEqual((s["result"], s["totals"]["uncertain"]), (P.NEEDS_REVIEW, 1))
         s = P.summarise(report([hole("H1", 0.0), dict(id="PATTERN", kind="pattern", status="DEVIATES",
                                                       note="shift 0.9 mm")]), trusted=True)
         self.assertEqual(s["result"], P.MISMATCH)  # every hole in place against the fit, but off against the outline
         self.assertIn("off against the outline (PATTERN)", s["summary"])
         s = P.summarise(report([hole("H1", 0.0), dict(id="SPACING", kind="pattern", status="CAN'T VERIFY")]),
                         trusted=True)
-        self.assertEqual(s["result"], P.INCONCLUSIVE)
+        self.assertEqual(s["result"], P.NEEDS_REVIEW)
 
     def test_openings_contours_and_skipped_rows(self):
         rows = [dict(id="W1", kind="opening", status="OK", detected=True, position_dev_mm=0.1, pos_tol_mm=0.5,
@@ -125,7 +125,7 @@ class PositionRules(unittest.TestCase):
     def test_qc_evaluate_carries_the_summary_without_changing_the_verdict(self):
         rep = dict(report([hole("H1", 0.0)]), alignment_assessment={"evaluated": True, "reliable": True})
         v = qc.evaluate(rep, has_drawing=True, scale={"source": "drawing_fit"})
-        self.assertEqual(v["position_check"]["result"], P.PERFECT)
+        self.assertEqual(v["position_check"]["result"], P.MATCHED)
         self.assertEqual(v["verdict"], qc.NEEDS_REVIEW)  # release still needs approved tolerances + a validated scale
         self.assertIn("position_check", qc.PUBLIC_VERDICT_KEYS)
         self.assertIsNone(qc.evaluate({}, has_drawing=False, scale={}).get("position_check"))
@@ -169,7 +169,7 @@ class SyntheticPositions(unittest.TestCase):
     def test_circular_clean_part_is_perfect(self):
         for capture in (True, False):
             s = self.check(self.circ, self.cm, "circ_clean", capture)
-            self.assertEqual(s["result"], P.PERFECT, s["reasons"])
+            self.assertEqual(s["result"], P.MATCHED, s["reasons"])
             self.assertEqual(s["by_kind"]["hole"]["expected"], 20)
             self.assertEqual(s["totals"]["position_pct"], 100.0)
 
@@ -190,11 +190,11 @@ class SyntheticPositions(unittest.TestCase):
 
     def test_circular_mirrored_part_is_not_perfect(self):
         s = self.check(self.circ, seeded(self.cm, "mirrored"), "circ_mirrored")
-        self.assertEqual(s["result"], P.INCONCLUSIVE)
+        self.assertEqual(s["result"], P.NEEDS_REVIEW)
         self.assertFalse(s["trusted_comparison"])
 
     def test_square_clean_moved_and_missing(self):
-        self.assertEqual(self.check(self.box, self.bm, "box_clean")["result"], P.PERFECT)
+        self.assertEqual(self.check(self.box, self.bm, "box_clean")["result"], P.MATCHED)
         moved = copy.deepcopy(self.bm)
         next(f for f in moved["features"] if f["id"] == "H1")["cx"] += 2.0
         s = self.check(self.box, moved, "box_moved")

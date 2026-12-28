@@ -153,6 +153,8 @@ export interface InspectionHistoryItem {
   completed_at?: string | null;
   created_at: string;
   inspection_id: string;
+  /** Positional result (verdict.position_check); null for photo-only inspections and inspections stored before it existed. */
+  position?: PositionHeadline | null;
   profile?: string | null;
   result_status?: "PASS" | "REJECT" | "NEEDS_REVIEW" | "DETECTION_ONLY" | null;
   scale_source?: "capture_calibration" | "manual_entry" | "drawing_fit" | "none" | null;
@@ -269,18 +271,29 @@ export interface MeasurementUnits {
   tolerances?: string;
 }
 
-/** Feature presence and positional verification (partvision/positional.py), computed by the backend: PERFECT (all found, all verified in position, nothing extra, pattern checks agree, trusted comparison), MISMATCH (a missing, misplaced, grossly wrong-size or extra feature, or an off pattern, on a trusted comparison) or INCONCLUSIVE (the photo cannot decide). It does not replace the QC verdict. */
+/** Feature presence and positional verification (partvision/positional.py), computed by the backend: the primary inspection result. MATCHED (all found and verified in position, nothing extra, pattern checks agree, trusted comparison), MISMATCH (a confirmed missing, misplaced, grossly wrong-size or extra feature, or an off pattern) or NEEDS_REVIEW (the photo cannot decide; a possible defect is never a confirmed MISMATCH). Inspections stored before rule 2026-12-28 said PERFECT / INCONCLUSIVE: mapped to MATCHED / NEEDS_REVIEW on read (legacy_result keeps the stored word). It does not replace the QC verdict. */
 export interface PositionCheck {
+  affected_features?: string[];
   basis?: string | null;
   by_kind: Record<string, PositionCounts>;
+  /** How the photo's geometry limits the comparison (mapping model, consistency, face-height scale conflict, parallax features, undecided presence) with operator warnings; null on older rules. */
+  capture_quality?: Record<string, unknown> | null;
+  /** True when the result is decided on a trusted comparison (MATCHED or MISMATCH); null on older rules. */
+  confirmed?: boolean | null;
   defects?: PositionDefect[];
   extras?: PositionExtra[];
+  features?: PositionFeature[];
+  /** The stored result word of an older rule, if mapped. */
+  legacy_result?: string | null;
   not_checked?: PositionNote[];
   pattern_checks?: PositionPatternCheck[];
   reasons?: string[];
-  result: "PERFECT" | "MISMATCH" | "INCONCLUSIVE";
+  /** Positional reference: model, datums, consistency of the photo's mapping. */
+  reference?: Record<string, unknown> | null;
+  result: "MATCHED" | "MISMATCH" | "NEEDS_REVIEW";
   rule_version: string;
   summary?: string | null;
+  surface_marks?: PositionSurfaceMark[];
   totals: PositionCounts;
   trusted_comparison: boolean;
   uncertain?: PositionNote[];
@@ -288,6 +301,8 @@ export interface PositionCheck {
 
 /** Feature counts of one kind (or all kinds). Percentages are null when a feature could not be checked. */
 export interface PositionCounts {
+  /** Holes neither found nor shown absent (hole-scale structure at their place): counted in not_checked, never missing. */
+  cannot_decide?: number;
   correct: number;
   detected: number;
   detection_pct?: number | null;
@@ -316,6 +331,32 @@ export interface PositionExtra {
   size_mm?: number | null;
 }
 
+/** One expected feature's positional class (each expected feature exactly once). */
+export interface PositionFeature {
+  deviation_mm?: number | null;
+  feature_id: string;
+  kind: string;
+  limit_mm?: number | null;
+  position: "correct" | "misplaced" | "uncertain" | "missing" | "not_checked";
+  /** found (measured), missing (searched and the place is plain: evidence of absence) or cannot_decide (not measurable, not shown absent); null when not searched or on older rules. */
+  presence?: "found" | "missing" | "cannot_decide" | null;
+  reason?: string | null;
+  uncertainty_mm?: number | null;
+}
+
+/** The positional result shown in the history list (same values as verdict.position_check). */
+export interface PositionHeadline {
+  correct: number;
+  expected: number;
+  extra: number;
+  misplaced: number;
+  missing: number;
+  not_checked: number;
+  position_pct?: number | null;
+  result: "MATCHED" | "MISMATCH" | "NEEDS_REVIEW";
+  uncertain: number;
+}
+
 export interface PositionNote {
   feature_id: string;
   kind: string;
@@ -326,6 +367,14 @@ export interface PositionPatternCheck {
   check: string;
   note?: string;
   status?: string | null;
+}
+
+/** A region that stands out from the surface (colour, texture) without a physical wall: not an extra feature. */
+export interface PositionSurfaceMark {
+  at_mm?: Array<number | null>;
+  feature_id: string;
+  reason?: string | null;
+  size_mm?: number | null;
 }
 
 /** Why the inspection got its result_status. */
@@ -361,6 +410,8 @@ export interface ScaleInfo {
   issues?: string[];
   measurement_basis?: MeasurementBasis | null;
   mm_per_px?: number | null;
+  /** Set when the capture scale did not fit the drawing (the face is above the A4 sheet, or the part is not to drawing size): the engine aligned at the drawing's own scale; fixed vs fitted px/mm, their difference and both alignments' scores. Absolute size is then not verified. */
+  scale_conflict?: Record<string, unknown> | null;
   source: "capture_calibration" | "manual_entry" | "drawing_fit" | "none";
   units?: ScaleUnits | null;
   validated?: boolean;

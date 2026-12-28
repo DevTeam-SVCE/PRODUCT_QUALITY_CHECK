@@ -1,34 +1,44 @@
-"""Feature presence and positional verification: the summary an operator reads first.
+"""Feature presence and positional verification: the PRIMARY result of a drawing inspection.
 
-    PERFECT        every expected feature was found, every one is verified in its drawing position, nothing extra
-                   was found, the independent pattern checks agree, and the comparison itself is trusted
-    MISMATCH       on a trusted comparison: at least one feature missing, clearly out of position, clearly cut to
-                   another size, an extra feature, or a hole pattern that is clearly off against the outline
-    INCONCLUSIVE   the photo cannot decide: a feature's position is within the photo's uncertainty of its limit,
-                   a feature is out of view / not checkable, the comparison is in doubt (unreliable alignment,
-                   mirror image, ambiguous identification), ... A possible mismatch on an untrusted comparison is
-                   INCONCLUSIVE too, never MISMATCH or PERFECT.
+    MATCHED        every expected feature was found and verified in its drawing position, nothing extra was found,
+                   the independent pattern checks agree, and the comparison itself is trusted (100 % positioned)
+    MISMATCH       on a trusted comparison: at least one CONFIRMED defect -- a feature missing, clearly out of
+                   position, grossly another size (outside the detection tolerance), an extra feature, or a hole
+                   pattern clearly off against the outline. The position % and the affected feature IDs are given.
+    NEEDS_REVIEW   the photo cannot decide: a feature's position is within its uncertainty of its limit, a feature
+                   is out of view / not checkable, the photo's mapping is not consistent with its measurement
+                   precision, or the comparison is in doubt (unreliable alignment, mirror image, ambiguous
+                   identification). A possible defect is NEEDS_REVIEW, never a confirmed MISMATCH.
+(Reports written before rule 2026-12-28 used PERFECT / INCONCLUSIVE for MATCHED / NEEDS_REVIEW: LEGACY_RESULT.)
 
 It only summarises the engine's evidence (partvision/drawing_check): it does not detect anything itself.
 
-Position is judged on its own, separately from the feature's size (the engine's feature status mixes the two):
-  hole, opening  centre distance from the drawing position (position_dev_mm) against the position tolerance,
-                 with the guard band of the photo's position uncertainty (judge.guard_band):
-                 clearly inside -> correct, clearly outside -> misplaced, in between -> uncertain
-  contour        the median offset of its edge from the drawn edge (a shifted cut-out moves its whole edge)
-Size is used for one thing only: a feature found in place but outside the engine's detection size tolerance
-(`detected` false on a measured feature: e.g. a window cut much smaller) is a gross size difference, a MISMATCH.
+Each expected feature is in exactly one class:
+    expected = correct + misplaced + uncertain + missing + not_checked;  detected = correct + misplaced + uncertain
+Extras (features in the photo that are not in the drawing) are counted separately.
 
-Positions are not trusted just because the drawing was aligned onto the photo. The alignment is a robust joint fit
-(outlier datums dropped: a single moved hole stays visible as a deviation), and two independent checks look at the
-pattern as a whole (drawing_check/pattern.py): SPACING (every centre-to-centre distance, independent of where the
-alignment put the pattern) and PATTERN (the hole pattern located against the outline alone). A pattern shifted,
-rotated or scaled as a whole, which a joint fit would partly absorb, shows there. PERFECT needs both to be OK or
-not applicable; a DEVIATES is a MISMATCH; a CAN'T VERIFY keeps the result INCONCLUSIVE.
+Position, separately from size (diameter / radius is not the primary result):
+  hole, opening  deviation = centre distance from a reference fitted WITHOUT that feature (drawing_check/datum.py:
+                 outline + the other measured features, weighted by their own measurement precision), against the
+                 position tolerance with the guard band of that feature's own uncertainty (judge.guard_band):
+                     deviation <= tol - u        correct
+                     deviation >  tol + u        misplaced
+                     otherwise                   uncertain (cannot decide)
+                 u = 2 x sqrt(centre precision^2 + reference prediction error^2), independent of the deviations,
+                 so scatter in the deviations never makes every feature uncertain.
+  contour        the median offset of its edge from the drawn edge, with the edge uncertainty.
+  association    a hole found further from its place than the local search reaches is associated with its drawn
+                 position by a global one-to-one assignment (drawing_check/assign.py) only when unambiguous: it is
+                 then misplaced (one feature), not missing + extra.
+Size is used for one thing only: a feature found in place but outside the engine's detection size tolerance is a
+gross size difference (a MISMATCH, listed separately from the positional counts' meaning).
 
-Percentages are given only where they are a plain count over all expected features: detection % = detected /
-expected and position % = verified correct / expected, and only when every expected feature was checked (none
-out of view); otherwise they are None and the counts are shown instead.
+Positions are not trusted just because the drawing was aligned onto the photo: two independent checks look at the
+pattern as a whole (drawing_check/pattern.py): SPACING and PATTERN. MATCHED needs both OK or not applicable; a
+DEVIATES is a MISMATCH; a CAN'T VERIFY keeps the result NEEDS_REVIEW.
+
+position_pct = correct / expected x 100 (each expected feature once), given only when every expected feature was
+checked and the comparison is trusted; otherwise None (never a substituted 0) and the counts are shown instead.
 """
 from __future__ import annotations
 
@@ -36,8 +46,9 @@ from typing import Any, Mapping
 
 from .drawing_check.judge import guard_band
 
-POSITION_RULE_VERSION = "position-check-2026-12-23.1"
-PERFECT, MISMATCH, INCONCLUSIVE = "PERFECT", "MISMATCH", "INCONCLUSIVE"
+POSITION_RULE_VERSION = "position-check-2026-12-28.2"
+MATCHED, MISMATCH, NEEDS_REVIEW = "MATCHED", "MISMATCH", "NEEDS_REVIEW"
+LEGACY_RESULT = {"PERFECT": MATCHED, "INCONCLUSIVE": NEEDS_REVIEW}  # results stored before rule 2026-12-28
 FEATURE_KINDS = ("hole", "opening", "contour")       # drawing features with a position
 KIND_LABEL = {"hole": "holes", "opening": "openings", "contour": "cut-outs", "other": "features"}
 _FOUND = ("OK", "DETECTED", "DEVIATES", "CAN'T VERIFY", "UNCERTAIN")
@@ -66,16 +77,29 @@ def _position(r: Mapping[str, Any], reg: Mapping[str, Any]) -> tuple[str, str | 
         dev = _num(r.get("position_dev_mm"))
         if dev is None or "parallax" in note or "position n/a" in str(r.get("dimension_check") or ""):
             return "uncertain", "position not checkable from this photo (seen at an angle on a lower floor)", None
+        u_own = _num(r.get("position_uncertainty_mm"))  # per feature (datum.py); older reports: photo-wide value
         if kind == "opening":
-            u = _num(reg.get("uncertainty_edge_mm")) or 0.0
+            u = u_own if u_own is not None else (_num(reg.get("uncertainty_edge_mm")) or 0.0)
             fit, ppm = _num(r.get("fit_std_px")), _num(reg.get("px_per_mm"))
             if fit and ppm:
                 u = max(u, fit / ppm)
         else:
-            u = _num(reg.get("uncertainty_hole_position_mm")) or 0.0
+            u = u_own if u_own is not None else (_num(reg.get("uncertainty_hole_position_mm")) or 0.0)
+        # On a recess floor (another height than the face the drawing was fitted on) the photo position carries an
+        # unknown height offset; with a weak wall fit as well, it cannot decide a misplacement (a clean fit can).
+        if str(r.get("id")) in (reg.get("features_inside_recess") or []) and "weak wall fit" in note \
+                and guard_band(dev, tol, u) != "OK":
+            return "uncertain", (f"{abs(dev):.2f} mm from its drawing position, but it lies on the recess floor and "
+                                 "its wall was fitted weakly: check it on the part"), dev
     g = guard_band(dev, tol, u)
+    ref = reg.get("position_reference") if isinstance(reg.get("position_reference"), dict) else {}
+    if g == "OUT" and kind != "contour" and ref.get("consistent") is False:
+        return "uncertain", (f"{abs(dev):.2f} mm from its drawing position (limit {tol:.2f} mm), but the photo's "
+                             "mapping does not fit within its measurement precision (consistency "
+                             f"{ref.get('consistency_ratio')}): possible misplacement, check it on the part"), dev
     if g == "OUT":
-        return "misplaced", f"{abs(dev):.2f} mm from its drawing position (limit {tol:.2f} mm)", dev
+        how = f" ({r['association']})" if str(r.get("association") or "").startswith("assigned") else ""
+        return "misplaced", f"{abs(dev):.2f} mm from its drawing position (limit {tol:.2f} mm){how}", dev
     if g == "CLOSE":
         return "uncertain", (f"{abs(dev):.2f} mm from its drawing position: within the photo's uncertainty "
                              f"(+-{u:.2f} mm) of the {tol:.2f} mm limit"), dev
@@ -83,6 +107,8 @@ def _position(r: Mapping[str, Any], reg: Mapping[str, Any]) -> tuple[str, str | 
         return "uncertain", "weak edge fit: the feature is not measured reliably", dev
     if kind == "hole" and "not seen open" in note:
         return "uncertain", "a round edge is there, but not an open hole (plugged or not drilled?)", dev
+    if r.get("status") == "CAN'T VERIFY" and "possible misplacement" in note:
+        return "uncertain", note[:200], dev
     return "correct", None, dev
 
 
@@ -101,37 +127,58 @@ def _gross_size(r: Mapping[str, Any]) -> str | None:
     return None
 
 
-def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | None = None) -> dict | None:
+def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | None = None,
+              blockers: list[str] | None = None) -> dict | None:
     """Positional summary of one drawing check (report: the engine report dict). trusted: the comparison itself
-    is reliable (alignment accepted, no mirror / ambiguity). None when there is no drawing check."""
+    is reliable (alignment accepted, no mirror / ambiguity). blockers: reasons that keep a clean result from
+    PERFECT without casting doubt on the positions (e.g. absolute size not verified); defects still MISMATCH.
+    None when there is no drawing check."""
     drawing = report.get("drawing") if isinstance(report.get("drawing"), dict) else None
     if not drawing:
         return None
     reg = drawing.get("registration") if isinstance(drawing.get("registration"), dict) else {}
     results = [r for r in (drawing.get("results") or []) if isinstance(r, dict)]
     by_kind: dict[str, dict] = {}
-    defects, uncertain, not_checked = [], [], []
+    defects, uncertain, not_checked, features = [], [], [], []
 
     for r in results:
         kind = r.get("kind")
         if kind not in FEATURE_KINDS or r.get("of_hole"):
             continue  # outline, counterbore floors (ring), chamfer circles of a hole, pattern rows
         k = by_kind.setdefault(kind, dict(expected=0, detected=0, missing=0, not_checked=0, correct=0,
-                                          misplaced=0, uncertain=0, wrong_size=0))
+                                          misplaced=0, uncertain=0, wrong_size=0, cannot_decide=0))
         k["expected"] += 1
         fid, status = str(r.get("id")), r.get("status")
+        tol = _num(r.get("pos_tol_mm"))
         if status == "MISSING":
             k["missing"] += 1
             defects.append(dict(feature_id=fid, kind=kind, problem="missing",
                                 detail="not found where the drawing places it"))
+            features.append(dict(feature_id=fid, kind=kind, position="missing", presence="missing", deviation_mm=None,
+                                 limit_mm=tol, uncertainty_mm=None, reason="not found where the drawing places it"))
+            continue
+        if r.get("presence") == "cannot_decide":
+            # neither found nor shown absent (hole-scale structure at its place): never MISSING, never correct
+            k["not_checked"] += 1
+            k["cannot_decide"] += 1
+            why = "presence cannot be decided from this photo: " + str(r.get("note") or "")[:200]
+            not_checked.append(dict(feature_id=fid, kind=kind, reason=why))
+            features.append(dict(feature_id=fid, kind=kind, position="not_checked", presence="cannot_decide",
+                                 deviation_mm=None, limit_mm=tol, uncertainty_mm=None, reason=why))
             continue
         if status not in _FOUND:
             k["not_checked"] += 1
             not_checked.append(dict(feature_id=fid, kind=kind, reason=str(r.get("note") or "not measured")[:160]))
+            features.append(dict(feature_id=fid, kind=kind, position="not_checked", presence=None, deviation_mm=None,
+                                 limit_mm=tol, uncertainty_mm=None, reason=not_checked[-1]["reason"]))
             continue
         k["detected"] += 1
         pos, why, dev = _position(r, reg)
         k[pos] += 1
+        u_f = _num(r.get("position_uncertainty_mm")) if kind != "contour" else _num(r.get("uncertainty_mm"))
+        features.append(dict(feature_id=fid, kind=kind, position=pos, presence="found",
+                             deviation_mm=None if dev is None else round(abs(dev), 3), limit_mm=tol,
+                             uncertainty_mm=None if u_f is None else round(u_f, 3), reason=why))
         if pos == "misplaced":
             defects.append(dict(feature_id=fid, kind=kind, problem="misplaced", detail=why,
                                 deviation_mm=None if dev is None else round(abs(dev), 3)))
@@ -153,12 +200,30 @@ def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | N
                                 detail=f"{'a round' if kind == 'hole' else 'a'} feature not in the drawing"
                                        + (f", about {m['size']:.1f} mm" if _num(m.get("size")) else "")))
 
+    surface_marks = []
+    for r in results:
+        if r.get("kind") == "unknown" and r.get("surface_mark"):
+            m = r.get("measured") if isinstance(r.get("measured"), dict) else {}
+            ev = r.get("physical_evidence") if isinstance(r.get("physical_evidence"), dict) else {}
+            surface_marks.append(dict(feature_id=str(r.get("id")), size_mm=_num(m.get("size")),
+                                      at_mm=[_num(m.get("x")), _num(m.get("y"))],
+                                      reason="; ".join(ev.get("reasons") or []) or None))
+            uncertain.append(dict(feature_id=str(r.get("id")), kind="surface_mark",
+                                  reason="stands out from the surface but shows no physical wall (stain, "
+                                         "discolouration?): not counted as an extra feature; check it on the part"))
+
     pattern = []
     for r in results:
         if r.get("kind") == "pattern":
             st = r.get("status")
             pattern.append(dict(check=str(r.get("id")), status=st, note=str(r.get("note") or "")[:240]))
-            if st == "DEVIATES":
+            ref_ = reg.get("position_reference") if isinstance(reg.get("position_reference"), dict) else {}
+            if st == "DEVIATES" and ref_.get("consistent") is False:
+                uncertain.append(dict(feature_id=str(r.get("id")), kind="pattern",
+                                      reason="pattern off on a photo whose mapping does not fit within its "
+                                             "measurement precision: possible, not confirmed: "
+                                             + str(r.get("note") or "")[:180]))
+            elif st == "DEVIATES":
                 what = "hole-to-hole distances" if r.get("id") == "SPACING" else "hole pattern against the outline"
                 defects.append(dict(feature_id=str(r.get("id")), kind="pattern", problem="pattern",
                                     detail=f"{what}: " + str(r.get("note") or "")[:200]))
@@ -175,56 +240,112 @@ def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | N
     expected = sum(k["expected"] for k in by_kind.values())
     totals = {key: sum(k[key] for k in by_kind.values())
               for key in ("expected", "detected", "missing", "not_checked", "correct", "misplaced", "uncertain",
-                          "wrong_size")}
+                          "wrong_size", "cannot_decide")}
     totals["extra"] = len(extras)
     complete = totals["not_checked"] == 0
     totals["detection_pct"] = _pct(totals["detected"], expected) if complete else None
-    totals["position_pct"] = _pct(totals["correct"], expected) if complete else None
+    totals["position_pct"] = _pct(totals["correct"], expected) if complete and trusted else None
 
     doubts = list(doubts or [])
     reasons = []
+    ref = reg.get("position_reference") if isinstance(reg.get("position_reference"), dict) else {}
     if not expected:
-        result = INCONCLUSIVE
+        result = NEEDS_REVIEW
         reasons.append("the drawing has no holes, openings or cut-outs to check")
     elif defects and trusted:
         result = MISMATCH
     elif defects:
-        result = INCONCLUSIVE
+        result = NEEDS_REVIEW
         reasons.append("possible mismatch, but the comparison with the drawing is not trusted: "
                        + ("; ".join(doubts) or "the drawing alignment is not reliable"))
     elif not trusted:
-        result = INCONCLUSIVE
+        result = NEEDS_REVIEW
         reasons.append("the comparison with the drawing is not trusted: "
                        + ("; ".join(doubts) or "the drawing alignment is not reliable"))
     elif not_checked or uncertain or totals["correct"] != expected:
-        result = INCONCLUSIVE
+        result = NEEDS_REVIEW
+    elif blockers:
+        result = NEEDS_REVIEW
     else:
-        result = PERFECT
+        result = MATCHED
+    for b in blockers or []:
+        reasons.append("not confirmed MATCHED: " + b)
+    if ref.get("consistent") is False:
+        reasons.append(f"the photo's mapping does not fit within its measurement precision (consistency "
+                       f"{ref.get('consistency_ratio')} > {ref.get('max_consistency_ratio')}): positions beyond "
+                       "their limits are reported as possible, not confirmed, misplacements")
+    if trusted and not complete:
+        reasons.append("no position percentage: not every expected feature could be checked")
     if not_checked:
         reasons.append(f"{len(not_checked)} feature(s) could not be checked in this photo: "
                        + ", ".join(n["feature_id"] for n in not_checked[:12]))
     if uncertain:
         reasons.append(f"{len(uncertain)} check(s) the photo cannot decide: "
                        + ", ".join(u["feature_id"] for u in uncertain[:12]))
-    if result == PERFECT:
+    if result == MATCHED:
         reasons.append(f"all {expected} expected features found and verified in position; no extra features; "
                        "pattern checks agree")
+    capture = capture_quality(reg, results)
     return {
         "rule_version": POSITION_RULE_VERSION,
         "result": result,
         "trusted_comparison": bool(trusted),
+        "confirmed": bool(trusted and result != NEEDS_REVIEW),
+        "affected_features": sorted({d["feature_id"] for d in defects}
+                                    | {u["feature_id"] for u in uncertain} | {n["feature_id"] for n in not_checked}),
+        "features": features,
+        "reference": {k_: ref.get(k_) for k_ in ("model", "datums", "outlier_datums", "outline_used",
+                                                 "consistency_ratio", "consistent", "coverage_k", "rule")}
+        if ref else None,
         "by_kind": by_kind,
         "totals": totals,
         "defects": defects,
         "uncertain": uncertain,
         "not_checked": not_checked,
         "extras": extras,
+        "surface_marks": surface_marks,
+        "capture_quality": capture,
         "pattern_checks": pattern,
         "summary": defect_sentence(defects) if defects else None,
         "reasons": reasons,
         "basis": ("positions relative to the drawing (the alignment scale); with a drawing-fitted scale a part that "
                   "is uniformly too large or too small is not detected"),
     }
+
+
+def capture_quality(reg: Mapping[str, Any], results: list[Mapping[str, Any]]) -> dict:
+    """How far this photo's geometry limits the positional comparison, from what the alignment measured (no
+    threshold of its own: the consistency gate is datum.py's, the scale conflict the alignment's fixed-scale check):
+    the mapping model, whether the photo's mapping fits within its precision, the face-height scale conflict,
+    features whose position is hidden by parallax (lower floor seen at an angle) and holes whose presence cannot be
+    decided. warnings: plain sentences for the operator; [] when nothing limits the comparison."""
+    T = reg.get("transform_px_from_mm") if isinstance(reg.get("transform_px_from_mm"), dict) else {}
+    model = None if not T else ("homography" if "H" in T else "similarity")
+    ref = reg.get("position_reference") if isinstance(reg.get("position_reference"), dict) else {}
+    chk = reg.get("fixed_scale_check") if isinstance(reg.get("fixed_scale_check"), dict) else {}
+    conflict = _num(chk.get("fitted_vs_fixed_pct")) if chk.get("used") == "fitted" else None
+    parallax = sorted(str(r.get("id")) for r in results if r.get("kind") in FEATURE_KINDS
+                      and "parallax" in str(r.get("note") or ""))
+    undecided = sorted(str(r.get("id")) for r in results if r.get("presence") == "cannot_decide")
+    recess = [str(x) for x in reg.get("features_inside_recess") or []]
+    w = []
+    if ref.get("consistent") is False:
+        w.append(f"the photo's mapping does not fit within its measurement precision (consistency "
+                 f"{ref.get('consistency_ratio')}): misplacements cannot be confirmed from this photo")
+    if conflict is not None:
+        w.append(f"the part appears {conflict:+.1f}% larger than at the capture scale: its face is above the A4 sheet "
+                 "(part height not entered) or the part is not to drawing size; absolute size is not verified")
+    if parallax:
+        w.append(f"{', '.join(parallax)}: on a lower floor and shifted by the viewing angle (parallax): position not "
+                 "checkable from this photo")
+    if undecided:
+        w.append(f"{', '.join(undecided)}: presence cannot be decided from this photo")
+    if model == "similarity" and recess:
+        w.append("a flat similarity mapping was used (the perspective fit was not accepted): features at other "
+                 "heights (" + ", ".join(recess) + ") may be shifted by the viewing angle")
+    return {"model": model, "consistency_ratio": ref.get("consistency_ratio"), "consistent": ref.get("consistent"),
+            "scale_conflict_pct": conflict, "features_other_height": recess, "parallax_features": parallax,
+            "presence_undecided": undecided, "warnings": w}
 
 
 def defect_sentence(defects: list[dict]) -> str:

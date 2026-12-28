@@ -57,6 +57,8 @@ export type LibraryDrawing = Schema.LibraryDrawing;
 /** Feature presence + positional verification, computed only by the backend (partvision/positional.py). */
 export type PositionCheck = Schema.PositionCheck;
 export type PositionCounts = Schema.PositionCounts;
+export type PositionFeature = Schema.PositionFeature;
+export type PositionHeadline = Schema.PositionHeadline;
 
 export type InspectionStatus = Schema.InspectionStatusResponse['status'];
 export type InspectionProfile = NonNullable<Schema.InspectionOptions['profile']>;
