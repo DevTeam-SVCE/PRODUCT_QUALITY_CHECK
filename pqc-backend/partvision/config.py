@@ -19,7 +19,11 @@ import json
 DEFAULTS = {
     "tolerance": {
         "default_mm": 0.5,          # +-tolerance for size and position when the drawing carries none
-        "position_mm": None,        # separate position tolerance (None = same as default_mm)
+        "position_mm": 0.6,         # separate position tolerance (None = same as default_mm). 0.6 mm set at the
+                                    #   user's request 2027-01-02 ("relax the threshold a little"; was None = 0.5):
+                                    #   the 3.3 mm holes of the good Circular part sit 0.3-0.5 mm off in every photo
+                                    #   (docs/POSITIONAL_VERIFICATION.md 10.4). Still source "default": not an
+                                    #   approved tolerance, so it cannot make a part PASS. Size stays default_mm.
         "detect_position_mm": 1.0,  # "found": centre within max(this, 0.5 x nominal size) of the drawing
         "detect_size_mm": 1.5,      # "found": size within max(this, 0.5 x nominal size)
         "outline_guard_px": 1.0,    # outline edge marked out of tolerance only beyond tol + this many px
@@ -542,12 +546,31 @@ DEFAULTS = {
             "ambiguity_ratio": 1.5,         # a MISSING hole is paired with an extra only when no other admissible
                                             #   pairing of either costs less than this x the chosen one
         },
+        "parallax_correction": {  # drawing_check/parallax.py: features below the face (recess floor) on a capture
+            "enabled": True,
+            "rel_uncertainty_assumed_lens": 0.15,   # correction uncertainty (expanded) as a fraction of the computed
+                                                    #   shift, lens not calibrated: the camera matrix is ASSUMED (a
+                                                    #   diagonal field of view +-5 deg of the assumed one changes the
+                                                    #   focal length by ~8 %, the principal point is the image centre)
+            "rel_uncertainty_calibrated_lens": 0.05,  # with lens calibration (POST /api/v1/capture/lens-calibration)
+            "depth_uncertainty_mm": 0.2,            # expanded uncertainty of a caliper depth / height measurement
+            "max_reprojection_px": 3.0,             # the camera pose must reproduce the sheet corners this well
+        },
         "position_reference": {  # drawing_check/datum.py: leave-one-out positional reference and its uncertainty
+            "contour_min_points": 6,        # features.contour_position: fewest found edge points for a contour
+                                            #   translation fit (3 unknowns: x, y and a uniform offset, x2 redundancy)
+            "contour_max_condition": 1e6,   # ... and the normals must pin the translation down: a larger condition
+                                            #   number of the normal matrix (one-sided arc, straight edge) = not judged
             "centre_floor_px": 0.25,        # per-axis floor of a measured centre (sub-pixel localisation, lighting
                                             #   asymmetry); the best real capture fits 18 hole centres to 0.19 px rms
                                             #   including every error, so the measurement part is not larger
             "unmeasured_centre_px": 1.0,    # a centre located from a dark spot only (no wall fit)
             "coverage_k": 2.0,              # expanded uncertainty u = k x combined standard uncertainty (GUM, k=2)
+            "diagnostic_log": False,        # positional.summarise logs one structured POSITIONING_VALIDATION record
+                                            #   (logger partvision.positional, INFO): coordinate system, each
+                                            #   feature's expected / measured position, deviation, uncertainty,
+                                            #   limit, the condition tested and the result. No image or file path.
+                                            #   Also switched on by the environment variable PQC_POSITION_DIAGNOSTICS=1
             "max_consistency_ratio": 3.0,   # median |dev|/sigma of the datums over its 2-D normal value above this:
                                             #   the mapping does not fit within the measurement precision, so a
                                             #   misplacement is reported as possible, not confirmed

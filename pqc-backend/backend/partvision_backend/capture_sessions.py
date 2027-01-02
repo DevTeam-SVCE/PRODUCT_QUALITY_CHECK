@@ -149,6 +149,8 @@ class CaptureEvidence:
     failing_checks_at_capture: tuple
     tilt_deg: float | None
     created: float
+    calibration: dict | None = None  # the capture's own calibration sidecar (camera matrix, homographies, distance):
+                                     # handed to the engine for the parallax correction, never taken from a client
 
     def as_dict(self) -> dict:
         return dict(session_id=self.session_id, capture_id=self.capture_id, mm_per_px=self.mm_per_px,
@@ -394,7 +396,8 @@ class CaptureSessionManager:
             lens=str(captured.get("lens")), part_height_mm=float(captured.get("part_height_mm") or 0.0),
             manual=bool(captured.get("manual")),
             failing_checks_at_capture=tuple(captured.get("failing_checks_at_capture") or ()),
-            tilt_deg=captured.get("tilt_deg"), created=time.monotonic())
+            tilt_deg=captured.get("tilt_deg"), created=time.monotonic(),
+            calibration=json.loads(json.dumps(res.get("meta"), default=_jsonable)) if res.get("meta") else None)
         with self._lock:
             self._evidence[(ev.session_id, ev.capture_id)] = ev
             now = time.monotonic()

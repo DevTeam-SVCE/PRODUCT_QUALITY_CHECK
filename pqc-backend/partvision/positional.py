@@ -26,7 +26,12 @@ Position, separately from size (diameter / radius is not the primary result):
                      otherwise                   uncertain (cannot decide)
                  u = 2 x sqrt(centre precision^2 + reference prediction error^2), independent of the deviations,
                  so scatter in the deviations never makes every feature uncertain.
-  contour        the median offset of its edge from the drawn edge, with the edge uncertainty.
+  contour        its translation fitted from the edge offsets along the drawn normals (off_i = n_i . t + s; s,
+                 a uniform offset, is size), with the uncertainty of that translation (drawing_check/features.
+                 contour_position: per-point edge uncertainty through the normals' geometry, plus the reference's).
+                 Reports before rule 2026-12-28.3 used the median edge offset against the per-point uncertainty,
+                 which judged a contour 0.02 mm off as "within the uncertainty of the limit" and could not see a
+                 sideways shift (+d on one side, -d on the other: median ~0).
   association    a hole found further from its place than the local search reaches is associated with its drawn
                  position by a global one-to-one assignment (drawing_check/assign.py) only when unambiguous: it is
                  then misplaced (one feature), not missing + extra.
@@ -42,11 +47,16 @@ checked and the comparison is trusted; otherwise None (never a substituted 0) an
 """
 from __future__ import annotations
 
+import json
+import logging
+import os
 from typing import Any, Mapping
 
 from .drawing_check.judge import guard_band
 
-POSITION_RULE_VERSION = "position-check-2026-12-28.2"
+log = logging.getLogger(__name__)
+
+POSITION_RULE_VERSION = "position-check-2026-12-28.3"
 MATCHED, MISMATCH, NEEDS_REVIEW = "MATCHED", "MISMATCH", "NEEDS_REVIEW"
 LEGACY_RESULT = {"PERFECT": MATCHED, "INCONCLUSIVE": NEEDS_REVIEW}  # results stored before rule 2026-12-28
 FEATURE_KINDS = ("hole", "opening", "contour")       # drawing features with a position
@@ -68,7 +78,14 @@ def _position(r: Mapping[str, Any], reg: Mapping[str, Any]) -> tuple[str, str | 
     tol = _num(r.get("pos_tol_mm"))
     if tol is None:
         return "uncertain", "no position tolerance", None
-    if kind == "contour":
+    contour_translation = kind == "contour" and _num(r.get("position_dev_mm")) is not None
+    if kind == "contour" and contour_translation:
+        # the contour's translation fitted from its edge offsets, with the uncertainty of that translation
+        # (drawing_check/features.contour_position)
+        dev = _num(r.get("position_dev_mm"))
+        u = _num(r.get("position_uncertainty_mm")) or 0.0
+    elif kind == "contour":
+        # reports written before rule 2026-12-28.3: median edge offset against the per-point edge uncertainty
         dev = _num(r.get("median_offset_mm"))
         u = _num(r.get("uncertainty_mm")) or _num(reg.get("uncertainty_edge_mm")) or 0.0
         if dev is None:
@@ -93,7 +110,7 @@ def _position(r: Mapping[str, Any], reg: Mapping[str, Any]) -> tuple[str, str | 
                                  "its wall was fitted weakly: check it on the part"), dev
     g = guard_band(dev, tol, u)
     ref = reg.get("position_reference") if isinstance(reg.get("position_reference"), dict) else {}
-    if g == "OUT" and kind != "contour" and ref.get("consistent") is False:
+    if g == "OUT" and (kind != "contour" or contour_translation) and ref.get("consistent") is False:
         return "uncertain", (f"{abs(dev):.2f} mm from its drawing position (limit {tol:.2f} mm), but the photo's "
                              "mapping does not fit within its measurement precision (consistency "
                              f"{ref.get('consistency_ratio')}): possible misplacement, check it on the part"), dev
@@ -175,7 +192,9 @@ def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | N
         k["detected"] += 1
         pos, why, dev = _position(r, reg)
         k[pos] += 1
-        u_f = _num(r.get("position_uncertainty_mm")) if kind != "contour" else _num(r.get("uncertainty_mm"))
+        u_f = _num(r.get("position_uncertainty_mm"))
+        if kind == "contour" and u_f is None:
+            u_f = _num(r.get("uncertainty_mm"))  # reports before rule 2026-12-28.3
         features.append(dict(feature_id=fid, kind=kind, position=pos, presence="found",
                              deviation_mm=None if dev is None else round(abs(dev), 3), limit_mm=tol,
                              uncertainty_mm=None if u_f is None else round(u_f, 3), reason=why))
@@ -286,6 +305,7 @@ def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | N
         reasons.append(f"all {expected} expected features found and verified in position; no extra features; "
                        "pattern checks agree")
     capture = capture_quality(reg, results)
+    _diagnostic_log(report, reg, results, features, result, reasons)
     return {
         "rule_version": POSITION_RULE_VERSION,
         "result": result,
@@ -311,6 +331,65 @@ def summarise(report: Mapping[str, Any], *, trusted: bool, doubts: list[str] | N
         "basis": ("positions relative to the drawing (the alignment scale); with a drawing-fitted scale a part that "
                   "is uniformly too large or too small is not detected"),
     }
+
+
+def _diagnostics_on() -> bool:
+    if os.environ.get("PQC_POSITION_DIAGNOSTICS", "").strip().lower() in ("1", "true", "yes", "on"):
+        return True
+    try:
+        from .config import C
+        return bool(C.get("drawing_check", {}).get("position_reference", {}).get("diagnostic_log", False))
+    except Exception:  # noqa: BLE001 - diagnostics must never break a summary
+        return False
+
+
+def positioning_diagnostics(report: Mapping[str, Any], reg: Mapping[str, Any], results: list[Mapping[str, Any]],
+                            features: list[Mapping[str, Any]], result: str, reasons: list[str]) -> dict:
+    """The POSITIONING_VALIDATION record: how each position was obtained and judged (no image or file path)."""
+    T = reg.get("transform_px_from_mm") if isinstance(reg.get("transform_px_from_mm"), dict) else {}
+    ref = reg.get("position_reference") if isinstance(reg.get("position_reference"), dict) else {}
+    by_id = {str(r.get("id")): r for r in results}
+    rows = []
+    for f in features:
+        r = by_id.get(str(f.get("feature_id")), {})
+        dev, tol, u = f.get("deviation_mm"), f.get("limit_mm"), f.get("uncertainty_mm")
+        cond = None
+        if isinstance(dev, (int, float)) and isinstance(tol, (int, float)) and isinstance(u, (int, float)):
+            cond = (f"|dev| {dev:.3f} <= tol-u {tol - u:.3f}: correct" if dev <= tol - u else
+                    f"|dev| {dev:.3f} > tol+u {tol + u:.3f}: out" if dev > tol + u else
+                    f"tol-u {tol - u:.3f} < |dev| {dev:.3f} <= tol+u {tol + u:.3f}: cannot decide")
+        rows.append({"id": f.get("feature_id"), "kind": f.get("kind"), "presence": f.get("presence"),
+                     "expected_mm": r.get("nominal"), "measured_mm": r.get("measured"),
+                     "reference": r.get("position_reference"), "deviation_mm": dev, "uncertainty_mm": u,
+                     "limit_mm": tol, "condition": cond, "result": f.get("position"), "reason": f.get("reason")})
+    size = report.get("image_size_wh")
+    return {
+        "rule": POSITION_RULE_VERSION,
+        "image_size_wh": size,
+        "detection_scale": report.get("detection_scale"),
+        "coordinate_system": ("drawing mm (DXF x, -y: y down like the photo) -> photo px (origin top-left, y down) "
+                              "by the fitted transform"),
+        "transform": "homography" if "H" in T else ("similarity" if "A" in T else None),
+        "px_per_mm": reg.get("px_per_mm"),
+        "scale_source": reg.get("scale_source"),
+        "mirror": reg.get("mirror"),
+        "reference_model": ref.get("model"),
+        "consistency_ratio": ref.get("consistency_ratio"),
+        "consistent": ref.get("consistent"),
+        "features": rows,
+        "result": result,
+        "reasons": reasons,
+    }
+
+
+def _diagnostic_log(report, reg, results, features, result, reasons) -> None:
+    if not _diagnostics_on():
+        return
+    try:
+        rec = positioning_diagnostics(report, reg, results, features, result, reasons)
+        log.info("POSITIONING_VALIDATION %s", json.dumps(rec, default=str, separators=(",", ":")))
+    except Exception:  # noqa: BLE001 - diagnostics must never break a summary
+        log.exception("POSITIONING_VALIDATION record could not be built")
 
 
 def capture_quality(reg: Mapping[str, Any], results: list[Mapping[str, Any]]) -> dict:

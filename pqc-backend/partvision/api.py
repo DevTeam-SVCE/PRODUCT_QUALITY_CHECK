@@ -38,9 +38,9 @@ def _as_config(cfg):
     raise TypeError(f"config: expected None, a path, a dict or config.make(), got {type(cfg).__name__}")
 
 
-def load_calibration(image):
-    """The capture.py calibration sidecar of an image (IMAGE_STEM.calib.json), or None."""
-    p = os.path.splitext(image)[0] + ".calib.json"
+def load_calibration(image, path=None):
+    """The capture.py calibration sidecar of an image (IMAGE_STEM.calib.json, or `path`), or None."""
+    p = path or os.path.splitext(image)[0] + ".calib.json"
     if not os.path.isfile(p):
         return None
     with open(p) as f:
@@ -121,7 +121,7 @@ def run_options(image, opt, cfg=None):
     """inspect() with ready-made options (from options() or the command line's parser)."""
     cfg = _as_config(cfg)
     with _config.use(cfg):
-        calib = None if opt.ignore_calib else load_calibration(image)
+        calib = None if opt.ignore_calib else load_calibration(image, getattr(opt, "calib", None))
         opt.calib_mm_per_px = float(calib["mm_per_px"]) if calib and opt.mm_per_px is None else None
         if opt.calib_mm_per_px and opt.calib_fixed_scale:
             opt.mm_per_px = opt.calib_mm_per_px

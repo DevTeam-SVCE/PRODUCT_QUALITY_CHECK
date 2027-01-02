@@ -211,6 +211,14 @@ def check_hole_feature(ctx, f, S):
         ls = sim.local_scale(f["cx"], f["cy"])  # px per mm at this hole (varies under perspective)
         joint_v = math.hypot(r["meas_x"] - r["exp_x"], r["meas_y"] - r["exp_y"]) / ls
         dpos_v, u_pos_f, pos = _reference_position(S, fid, joint_v, f)
+        corr, why_not = _parallax_correction(ctx, S, f, r, u_pos_f) if fid in on_recess else (None, None)
+        if corr is not None:
+            # a capture with its camera geometry and the measured heights: the position of this lower feature is
+            # compared with where it must appear on its floor (drawing_check/parallax.py), then judged as usual
+            dpos_v, u_pos_f = corr["dev_mm"], corr["u_mm"]
+            pos = dict(pos, position_uncertainty_mm=round(u_pos_f, 4),
+                       position_reference="parallax-corrected (capture camera geometry)",
+                       parallax_correction={k: (round(v, 4) if isinstance(v, float) else v) for k, v in corr.items()})
         dd_v = 2 * r["meas_r"] / ls - f["d"]
         u_size_f, soft = _soft_wall(r, S.edge_ref_px, ls, unc_size)
         dd_j, chamfer = _chamfered(dd_v, f, S.meta)
@@ -230,6 +238,14 @@ def check_hole_feature(ctx, f, S):
             st, note = "UNCERTAIN", "weak wall fit; " + note
         det = detected(dpos_v, dd_j, f["d"], fid)
         parallax = fid in on_recess and dpos_v > max(det_pos, dsf * f["d"])
+        if corr is not None:
+            parallax = False  # its view-angle shift was computed and removed above: judged like any position
+            note = (note + "; " if note else "") + (
+                f"on the recess floor {corr['depth_mm']:g} mm below the face: its {corr['shift_mm']:.2f} mm view-angle "
+                f"shift was computed from the capture's camera geometry and removed (correction uncertainty "
+                f"+-{math.hypot(corr['u_model_mm'], corr['u_depth_mm']):.2f} mm, "
+                + ("calibrated lens" if corr["lens_calibrated"] else "lens NOT calibrated: assumed camera model")
+                + ")")
         if parallax:
             # on the recess floor, seen at an angle: its image position is shifted by parallax, so only
             # its size can be checked from this photo
@@ -242,6 +258,8 @@ def check_hole_feature(ctx, f, S):
                     f"appears {dpos_v:.1f} mm from the drawing position because the photo is taken at an angle "
                     "(parallax); position not checkable from this photo, size checked"
                     + ("" if isinstance(sim, Proj) else " (the similarity fit does not model the view angle)"))
+            if why_not:
+                note += f" (not corrected: {why_not})"
         mxy = sim.inverse([[r["meas_x"], r["meas_y"]]])[0]
         mx, my, md = f"{mxy[0]:.3f}", f"{mxy[1]:.3f}", f"{2 * r['meas_r'] / ls:.3f}"
         dpos, dd = f"{dpos_v:.3f}", f"{dd_v:+.3f}"
@@ -259,6 +277,11 @@ def check_hole_feature(ctx, f, S):
             ctx.draw("line", z=4, points=[[r["exp_x"], r["exp_y"]], [r["meas_x"], r["meas_y"]]],
                      color=STATUS_COL[st], width=1.5)
     ctx.draw("circle", z=3, x=r["exp_x"], y=r["exp_y"], r=r["exp_r"], color=CYAN, width=1)
+    pc_ = pos.get("parallax_correction") if isinstance(pos, dict) else None
+    if pc_:  # where the feature must appear on its lower floor (expected position after the view-angle shift)
+        ex_, ey_ = pc_["expected_px"]
+        ctx.draw("line", z=3, points=[[r["exp_x"], r["exp_y"]], [ex_, ey_]], color=CYAN, width=1)
+        ctx.draw("circle", z=3, x=ex_, y=ey_, r=r["exp_r"], color=CYAN, width=1)
     lab_ = f"{fid} {st if st != 'OK' else ''}".strip()
     if "meas_x" in r and "parallax" in note:
         lab_ = f"{fid} on pocket floor"
@@ -275,6 +298,59 @@ def check_hole_feature(ctx, f, S):
                         measured=dict(x=float(mx), y=float(my), size=float(md)) if md else None,
                         position_dev_mm=float(dpos) if dpos else None, diameter_dev_mm=float(dd) if dd else None,
                         note=note, **pos, **_tolerance(f)))
+
+
+def _parallax_correction(ctx, S, f, r, u_ref_mm):
+    """(correction dict, None) for a measured feature below the face when the capture's camera geometry and both
+    heights are known (drawing_check/parallax.py); else (None, why not). Off: config parallax_correction.enabled."""
+    from . import parallax as px
+    if not _k("parallax_correction").get("enabled", True) or "meas_x" not in r:
+        return None, None
+    depth = px.feature_depth_mm(S.meta, f["id"], S.judge.on_recess)
+    if depth is None:
+        return None, "its depth below the face is not entered (parts library feature_depth_mm)"
+    calib = ctx.data.get("calibration")
+    h, _src = px.face_height_mm(S.meta, calib)
+    if h is None:
+        return None, "the face height above the sheet is not entered (parts library height_mm or capture part height)"
+    g, why = px.geometry(calib)
+    if g is None:
+        return None, why
+    return px.correct(g, (r["exp_x"], r["exp_y"]), (r["meas_x"], r["meas_y"]), h, depth, u_ref_mm), None
+
+
+def contour_position(poly_px, off_px, found, mm, sigma_pt_mm, u_ref_mm, equiv_points, coverage_k,
+                     min_points=None, max_condition=None):
+    """Position of an inner contour: the translation t that best explains its edge offsets along the drawn
+    normals, off_i = n_i . t + s (s: a uniform offset, i.e. the contour drawn larger or smaller, which is size,
+    not position). A median of the offsets cannot serve: a contour moved sideways gives +d on one side and -d on
+    the other, median ~0. Returns None when the found normals do not pin t down (an open or one-sided contour).
+
+    Uncertainty, independent of the deviation: the per-point edge uncertainty sigma_pt propagated through the
+    normals' geometry, with all found points together counting as equiv_points x (found share) independent points
+    (the engine's convention for the outline, refine.outline_equiv_points), at coverage_k, combined with the
+    alignment's own reference uncertainty u_ref (already at coverage)."""
+    from .edges import _normals
+    p = np.asarray(poly_px, float)
+    sel = np.asarray(found, bool)
+    n_found = int(sel.sum())
+    kp = _k("position_reference")
+    if n_found < int(kp["contour_min_points"] if min_points is None else min_points):
+        return None
+    nrm = _normals(p)[sel]
+    A = np.c_[nrm, np.ones(n_found)]
+    y = np.asarray(off_px, float)[sel]
+    M = A.T @ A
+    if np.linalg.cond(M) > float(kp["contour_max_condition"] if max_condition is None else max_condition):
+        return None
+    sol = np.linalg.solve(M, A.T @ y)
+    n_eff = max(1.0, min(float(n_found), equiv_points * n_found / float(len(p))))
+    cov_px = np.linalg.inv(M)[:2, :2] * (n_found / n_eff)            # per unit point variance, px^2
+    sigma_t_mm = math.sqrt(float(np.linalg.eigvalsh(cov_px).max())) * sigma_pt_mm
+    t_mm = sol[:2] * mm
+    u = math.hypot(coverage_k * sigma_t_mm, u_ref_mm or 0.0)
+    return dict(dx_px=float(sol[0]), dy_px=float(sol[1]), dev_mm=float(math.hypot(*t_mm)),
+                offset_mm=float(sol[2] * mm), u_mm=float(u), sigma_t_mm=sigma_t_mm, n_eff=n_eff)
 
 
 @feature_check("contour")
@@ -318,11 +394,22 @@ def check_contour_feature(ctx, f, S):
     rows.append([fid, f"contour ({f['shape']})", f["rank"], f"{f['cx']:.3f}", f"{f['cy']:.3f}",
                  f"{f['length']:.2f} x {f['width']:.2f}", "", "", "", "", "",
                  format_tol(f['tol'], f['pos_tol']), st, note, dim, "yes" if det else "no"])
+    pos = None
+    if p_dev is not None:
+        rs = S.ref_summary or {}
+        kp = _k("position_reference")
+        pos = contour_position(r["exp_poly"], r["off"], r["found"], mm, float(S.judge.unc_edge),
+                               float(rs.get("median_uncertainty_mm") or S.judge.unc_pos),
+                               float(_k("refine")["outline_equiv_points"]), float(kp["coverage_k"]))
+    extra = {} if pos is None else dict(
+        position_dev_mm=round(pos["dev_mm"], 4), position_uncertainty_mm=round(pos["u_mm"], 4),
+        position_reference="contour translation (edge offsets along its normals)",
+        uniform_offset_mm=round(pos["offset_mm"], 4))
     results.append(dict(id=fid, kind="contour", status=st, dimension_check=dim, detected=det, note=note, edge_found=fr,
                         edge_dev_percentile=ko["contour_percentile"],
                         edge_dev_mm=None if p_dev is None else round(p_dev, 4),
                         median_offset_mm=round(float(np.median(dev[r["found"]])), 4) if r["found"].any() else None,
-                        uncertainty_mm=round(float(S.judge.unc_edge), 4), **_tolerance(f)))
+                        uncertainty_mm=round(float(S.judge.unc_edge), 4), **extra, **_tolerance(f)))
 
 
 @feature_check("opening")

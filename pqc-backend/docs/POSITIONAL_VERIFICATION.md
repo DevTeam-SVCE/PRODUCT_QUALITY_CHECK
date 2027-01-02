@@ -407,3 +407,105 @@ fixed-scale conflict check; the regression tests (`tests/test_presence_evidence.
 - NEEDS_REVIEW reasons stay in `reasons[]`; position confidence per feature in `features[].uncertainty_mm`.
 The result page labels a `cannot_decide` feature "Presence undecided", lists surface marks as "Surface mark (not
 counted as an extra feature)" and shows the capture warnings under "Photo limits this comparison".
+
+## 10. Contour position and the backend audit (rule position-check-2026-12-28.3, 2027-01-02)
+
+### 10.1 Root cause: a contour judged with the wrong statistic and the wrong uncertainty
+A good Circular part uploaded as `WhatsApp Image 2026-11-30 at 9.04.00 AM (4).jpeg` and the live tablet captures came
+back NEEDS_REVIEW with the recess contour W1 "within the photo's uncertainty of the 0.50 mm limit" while it sat
+0.02-0.15 mm from the drawing. Traced from the photo to the verdict:
+
+1. `drawing_check/checks.check_contour` samples the drawn contour, maps it into the photo with the fitted transform
+   and measures the edge offset `off_i` (px) along each outward normal. Correct.
+2. `drawing_check/features.check_contour_feature` stored `median_offset_mm` and `uncertainty_mm = judge.unc_edge`,
+   where `unc_edge = sqrt(1 px^2 + outline rms^2) x mm/px` (`outline.py`) is the 1-sigma uncertainty of ONE edge
+   point (the p90 shape check beside it already scales it by z_p for its own statistic).
+3. `positional._position` judged the median offset with that per-point value in the guard band:
+   `dev <= tol - u` correct. With u ~ 0.45-0.49 mm on tablet captures, `tol - u` was 0.01-0.05 mm, so almost any
+   contour was "uncertain" (W1 of `9.04.00 AM.jpeg`: 0.018 mm against 0.017 mm).
+4. The median of normal offsets is not a position at all: a contour moved sideways by d shows +d on one side and
+   -d on the other, median ~0, so a genuinely misplaced contour could pass.
+
+Earliest faulty stage: the positional judgement of contours (step 3, fed by the fields of step 2). Image decoding,
+EXIF orientation, resizing and the mm -> px transforms were checked and are consistent (10.3).
+
+### 10.2 Correction
+`features.contour_position` fits `off_i = n_i . t + s` by least squares over the found edge points: t is the
+contour's translation (its position error), s a uniform offset (drawn larger or smaller: size, not position). Its
+uncertainty is independent of the deviation: the per-point edge uncertainty through the normals' geometry
+(`(A^T A)^-1`), with a whole contour counting as `refine.outline_equiv_points` (40) independent points scaled by the
+found share (the engine's convention for the outline), at `coverage_k`, combined with the reference uncertainty
+(median leave-one-out feature uncertainty). A one-sided contour gets a large uncertainty (cannot decide). Results
+carry `position_dev_mm`, `position_uncertainty_mm`, `uniform_offset_mm`, `position_reference`. `positional._position`
+uses them (and applies the mapping-consistency gate to contours too); reports without them keep the old rule. The
+0.5 mm limit and the guard-band rule are unchanged.
+
+Effect on the real photos (W1):
+
+| photo | before (median +- per-point u) | after (translation +- its u) |
+|---|---|---|
+| tablet 70cd5710 | 0.15 +- 0.49: uncertain | 0.32 +- 0.26: uncertain (a real 0.3 mm translation, undecidable) |
+| tablet ac8adaa8 | 0.03 +- 0.45: correct | 0.14 +- 0.24: correct |
+| tablet 6d901d51 | 0.05 +- 0.49: uncertain | 0.20 +- 0.26: correct |
+| 9.04.00 AM (4) | 0.05 +- 0.43: correct | 0.05 +- 0.21: correct |
+| photo7 | 0.02 +- 0.36: correct | 0.11 +- 0.20: correct |
+| 9.04.00 AM (bore defect) | -0.02 +- 0.48: uncertain | 0.05 +- 0.25: correct (its defect is the bore size) |
+
+Synthetic check (`tests/test_contour_position.py`): W1 rendered in place -> correct; W1 rendered 1.5 mm sideways ->
+misplaced (the old median rule could not see it).
+
+### 10.3 Checked and found consistent (no change)
+- Decoding: `cv2.imread` (engine), `cv2.imdecode` (capture frames) apply EXIF orientation, colour and gray alike;
+  the upload validator only reads size/format (PIL). The offline dataset record (`dataset.image_record`) read with
+  `IMREAD_UNCHANGED`, which ignores EXIF and swapped a rotated photo's width/height in the metadata only: fixed.
+- Resolution: the same tablet capture at 0.75 x gives the same positions in drawing mm (test).
+- Guard band (`judge.guard_band`): `|dev| <= tol-u` OK, `> tol+u` OUT, otherwise CLOSE; inclusive at tol-u,
+  symmetric; tested at, below and above both edges.
+- Drawing coordinates are DXF x, -y (y down like the photo); every mm -> px mapping goes through the fitted Sim/Proj.
+
+### 10.4 Investigated, not a code defect: the three 3.3 mm holes (H18, H19, H20)
+On every photo of the good part the 3.3 mm holes appear 0.1-0.5 mm toward the part centre (H19 0.497 mm on
+`9.04.00 AM (4)` -> "uncertain", NEEDS_REVIEW), while the 5.2 / 4.5 mm holes on the same face and radius (48 mm) fit
+within 0.11 mm. The pixels confirm the measurement: on the side facing the camera axis, where a hole's wall cannot be
+seen, H19's top edge lies ~4 px (0.5 mm) inside the drawn position; the visible far wall biases the trace by ~1 px
+only. The photos cannot separate a real offset of these holes (e.g. a slightly smaller pitch circle, tapped holes)
+from a viewing effect of their chamfers, because the camera axis is near the part centre in all of them. Needed: the
+hole positions measured on the part (height gauge / CMM), or a capture with the part off the image centre. The result
+stays NEEDS_REVIEW by design: 0.497 +- 0.08 mm against a 0.50 mm limit cannot be decided from a photo.
+
+### 10.5 Diagnostics
+`drawing_check.position_reference.diagnostic_log` (config) or `PQC_POSITION_DIAGNOSTICS=1` (environment) makes
+`positional.summarise` log one `POSITIONING_VALIDATION` JSON record (logger `partvision.positional`, INFO): image
+size, detection scale, coordinate system, transform, px/mm, scale source, mirror, reference model and consistency,
+and per feature the expected / measured position (mm), reference, deviation, uncertainty, limit, the guard-band
+condition evaluated, the result and its reason. No image, path or personal data. Off by default.
+
+### 10.6 Default position tolerance 0.6 mm (user decision, 2027-01-02)
+At the user's request ("relax the threshold a little") `tolerance.position_mm` is 0.6 mm (was None = `default_mm`
+0.5). It applies only to features whose tolerance nobody stated, keeps the source `default` (not approved: QC
+still cannot PASS on it) and leaves the size tolerance at 0.5 mm. SPACING and PATTERN follow it. Effect on
+`WhatsApp Image 2026-11-12 at 12.06.37 PM.jpeg`: H19 (0.497 mm) OK, SPACING H19-H20 (-0.79 mm) DEVIATES -> CAN'T
+VERIFY, PATTERN OK; still NEEDS_REVIEW (H17 parallax, H18 weak wall fit, alignment ambiguity, tolerances not approved).
+A genuine misplacement between 0.5 and 0.6 mm is now accepted.
+
+### 10.7 Parallax correction for recess-floor features (tablet captures)
+`drawing_check/parallax.py`. A capture's calibration sidecar holds the camera matrix K and the sheet homography;
+they give the camera pose (planar pose, checked by reprojecting the sheet corners, `max_reprojection_px`). With the
+face height h above the sheet (parts-library `height_mm`, else the capture's part height) and a feature's depth D
+below the face (`feature_depth_mm`: `{"H17": D}` or one number for every feature inside a recess) in
+`dxf_files/NAME.part.json`, the feature's drawn face position is back-projected onto z = h, moved to z = h - D and
+projected again; the measured centre is compared with that point in mm on the floor plane. Uncertainty: the
+leave-one-out positional uncertainty + `rel_uncertainty_*_lens` x shift (0.15 with an assumed camera model, 0.05
+with a calibrated lens) + `depth_uncertainty_mm` x shift / D. Without a capture (uploads) or without the heights the
+feature stays "position not checkable" and the note says why. The web API hands the verified capture's own sidecar
+to the engine (engine option `calib`, not settable by clients). Verified on exact synthetic geometry
+(`tests/test_parallax_correction.py`); not yet on a real capture with measured heights.
+
+### 10.8 SPACING / PATTERN on a drawing without holes
+Defect found on a `box_rear` inspection (2027-01-02): the drawing has no holes (outline + one opening), yet SPACING
+and PATTERN were listed as NOT MEASURED ("0 found"), and `qc.py` counts a NOT MEASURED pattern check as
+NEEDS_REVIEW, so a hole-less part could never leave NEEDS_REVIEW on their account. `drawing_check/pattern.py` now
+counts the DRAWING's holes: a check the drawing cannot support (SPACING < 2 holes, PATTERN < `pattern.min_holes`)
+is not applicable and not listed (`drawing.pattern.spacing/pattern.applicable = false`, `drawing_holes`). A check
+the drawing calls for but the photo cannot make is still NOT MEASURED and still needs review.
+Test: `tests/test_pattern_applicability.py`.

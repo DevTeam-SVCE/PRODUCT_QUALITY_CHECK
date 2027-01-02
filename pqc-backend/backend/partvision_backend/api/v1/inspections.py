@@ -340,6 +340,7 @@ async def submit_inspection(
                 {"drawing_identification": drawing_library.public_identification(identification)}
                 if identification else None
             ),
+            capture_calibration=evidence.calibration if capture_evidence is not None else None,
         )
         if isinstance(outcome, ProcessingFailure):
             failure_error = _api_error_for_processing_failure(outcome)

@@ -13,7 +13,8 @@ the pattern as a whole instead:
            similarity fit of nominal -> measured centres gives the pattern's shift, rotation and scale relative
            to the outline. Each is judged as the displacement it causes at the outermost hole.
 
-Nothing is reported as checked when the photo cannot support it: fewer than `min_holes` positioned holes, holes on
+A check the drawing itself cannot support (fewer holes on the drawing than it needs) is not applicable and is not
+listed. Nothing is reported as checked when the photo cannot support it: fewer than `min_holes` positioned holes, holes on
 a recess floor (parallax), or an outline that sits at another height than the holes (the outline then has its own
 alignment and its position relative to the holes is unknown). A round outline has no rotational datum, so the
 pattern rotation is not judged for it. Under a perspective (homography) fit on the holes, the spacing is fitted
@@ -174,6 +175,10 @@ def check_pattern(ctx, model, results, reg, sim, outline, recess, round_outline)
     summary = dict(holes_used=[h["id"] for h in holes], excluded_on_recess=sorted(recess),
                    transform="homography fitted on the holes" if homography else "similarity", tol_source=tol_src)
     rows, out = [], []
+    # A check the DRAWING cannot support is not applicable and is not listed (a drawing without holes has no
+    # spacing or hole pattern): only a check the drawing calls for but the photo cannot make is NOT MEASURED.
+    n_drawn = sum(f.get("kind") == "hole" for f in model.get("features", ()))
+    summary["drawing_holes"] = n_drawn
 
     def add(fid, status, note, worst, extra):
         rows.append(_row(fid, status, note, worst, tol, tol_src))
@@ -182,7 +187,9 @@ def check_pattern(ctx, model, results, reg, sim, outline, recess, round_outline)
                         tol_source=tol_src, pos_tol_source=tol_src, **extra))
 
     # --- spacing
-    if len(holes) >= 2:
+    if n_drawn < 2:
+        summary["spacing"] = dict(applicable=False, why=f"the drawing has {n_drawn} hole(s)")
+    elif len(holes) >= 2:
         sp = spacing(holes, u_pos, kp["max_listed_pairs"])
         w = sp["worst"]
         n_cv = sp["counts"]["CAN'T VERIFY"]
@@ -203,6 +210,9 @@ def check_pattern(ctx, model, results, reg, sim, outline, recess, round_outline)
     # it. The photo cannot tell which, so the pattern is measured and shown, but never judged better than CAN'T
     # VERIFY (a NEEDS_REVIEW, never a confirmed defect or a pass).
     own_outline = reg.get("outline_alignment", "").startswith("own")
+    if n_drawn < kp["min_holes"]:
+        summary["pattern"] = dict(checked=False, applicable=False, why=f"the drawing has {n_drawn} hole(s)")
+        return rows, out, summary
     if len(holes) < kp["min_holes"]:
         why = f"needs at least {kp['min_holes']} positioned holes ({len(holes)} found)"
     pat = None

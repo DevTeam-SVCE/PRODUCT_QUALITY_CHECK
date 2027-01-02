@@ -145,6 +145,32 @@ class TestRequestProcessingService(unittest.TestCase):
         self.assertNotIn("/var/tmp", report["detail"])
         self.assertEqual(report["measured"], 12.75)
 
+    def test_verified_capture_calibration_reaches_the_engine_and_is_removed(self):
+        seen = {}
+
+        def spawned(image, drawing, options, root, *_args, **_kwargs):
+            seen["options"] = dict(options)
+            path = Path(options["calib"])
+            seen["exists"] = path.is_file()
+            seen["content"] = json.loads(path.read_text(encoding="utf-8"))
+            seen["inside_root"] = path.parent == Path(root)
+            return ProcessingFailure(ProcessingFailureCode.ENGINE_FAILURE, "stop here")
+
+        calibration = {"mm_per_px": 0.22, "camera": {"model": "assumed", "camera_matrix": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}}
+        with mock.patch("backend.partvision_backend.processing_service._process_spawned", side_effect=spawned):
+            asyncio.run(process_inspection(self.image_path, None, {"profile": "inspect"}, self.processing_root,
+                                           timeout_seconds=5, capture_calibration=calibration))
+        self.assertTrue(seen["exists"])
+        self.assertTrue(seen["inside_root"])
+        self.assertEqual(seen["content"], calibration)
+        self.assertEqual(list(self.processing_root.iterdir()), [])  # the temporary sidecar is removed
+
+    def test_clients_cannot_pass_a_calibration_file(self):
+        outcome = asyncio.run(process_inspection(self.image_path, None, {"profile": "inspect", "calib": "/etc/x"},
+                                                 self.processing_root, timeout_seconds=5))
+        self.assertIsInstance(outcome, ProcessingFailure)
+        self.assertEqual(outcome.code, ProcessingFailureCode.INVALID_INPUT)
+
     def test_async_service_runs_real_image_only_engine_in_spawned_child(self):
         outcome = asyncio.run(process_inspection(
             self.image_path,

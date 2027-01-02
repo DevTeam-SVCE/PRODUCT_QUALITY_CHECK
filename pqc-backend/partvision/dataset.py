@@ -296,9 +296,10 @@ def inspect_one(root, rel, labels, models, data_dir):
 
 
 def image_record(photo):
-    """Size on disk and pixel dimensions of an input image (read only)."""
+    """Size on disk and pixel dimensions of an input image (read only), as the inspection sees it: EXIF orientation
+    applied, like core.Context's cv2.imread (IMREAD_UNCHANGED would ignore it and swap a rotated photo's sides)."""
     import cv2
-    im = cv2.imread(photo, cv2.IMREAD_UNCHANGED)
+    im = cv2.imread(photo, cv2.IMREAD_COLOR)
     return {"bytes": os.path.getsize(photo), "width": None if im is None else int(im.shape[1]),
             "height": None if im is None else int(im.shape[0])}
 

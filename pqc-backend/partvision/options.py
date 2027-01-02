@@ -61,6 +61,10 @@ def build_parser(default_profile="auto", default_shape="auto"):
                          "With a calibration sidecar (IMAGE_STEM.calib.json, written by capture.py) its scale is used "
                          "for the drawing-free analysis and to cross-check the drawing's fitted scale")
     ap.add_argument("--ignore-calib", action="store_true", help="do not read the IMAGE_STEM.calib.json sidecar")
+    ap.add_argument("--calib", default=None, metavar="FILE.calib.json",
+                    help="the capture calibration sidecar to use instead of IMAGE_STEM.calib.json (the web API passes "
+                         "the verified capture's own sidecar this way: its camera geometry corrects the parallax of "
+                         "features below the measured face, see drawing_check/parallax.py)")
     ap.add_argument("--calib-fixed-scale", action="store_true",
                     help="also force the sidecar's scale onto the drawing alignment (as --mm-per-px). Off by default: "
                          "the fitted alignment is more robust, and the calibration then checks its absolute scale")

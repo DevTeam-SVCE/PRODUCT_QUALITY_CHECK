@@ -611,8 +611,13 @@ async def process_inspection(
     source_image_name: str | None = None,
     source_drawing_name: str | None = None,
     report_extra: dict | None = None,
+    capture_calibration: dict | None = None,
 ) -> ProcessingOutcome:
     """Run one inspection in a spawned child without blocking the asyncio event loop.
+
+    capture_calibration: the verified capture's own calibration sidecar (capture_sessions.CaptureEvidence), given
+    to the engine as a temporary IMAGE.calib.json (engine option "calib", which clients cannot set): its camera
+    geometry corrects the parallax of features below the measured face (partvision/drawing_check/parallax.py).
 
     The caller owns a successful outcome's staging directory and must publish or remove it.
     No database connections or persistence are performed by this service.
@@ -632,6 +637,19 @@ async def process_inspection(
         root = root.resolve(strict=True)
     except (OSError, ValueError, TypeError) as exc:
         return ProcessingFailure(ProcessingFailureCode.INVALID_INPUT, str(exc)[:500])
+    calib_file = None
+    if capture_calibration:
+        try:
+            fd, calib_name = tempfile.mkstemp(prefix="capture-", suffix=".calib.json", dir=root)
+            with os.fdopen(fd, "w") as fh:
+                json.dump(capture_calibration, fh)
+            calib_file = Path(calib_name)
+            engine_options = dict(engine_options, calib=str(calib_file))
+        except (OSError, TypeError, ValueError):
+            log.exception("The capture calibration could not be staged; inspecting without it.")
+            if calib_file is not None:
+                calib_file.unlink(missing_ok=True)
+            calib_file = None
 
     task = asyncio.create_task(asyncio.to_thread(
         _process_spawned,
@@ -658,3 +676,6 @@ async def process_inspection(
             if isinstance(outcome, ProcessingSuccess):
                 cleanup_processing_staging(outcome.staging_dir)
         raise
+    finally:
+        if calib_file is not None:
+            calib_file.unlink(missing_ok=True)
